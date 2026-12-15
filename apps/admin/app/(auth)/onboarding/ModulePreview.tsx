@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Building2, ShoppingCart, Package, Plus, MousePointer2, MessageCircle, X } from 'lucide-react';
-import { isMenuModuleEnabled } from '@/lib/modules';
+import { isMenuModuleEnabled, MENU_MODULE_MAP } from '@/lib/modules';
 import { allNavGroups } from '@/lib/navGroups';
 
 // @멘션 자동완성에 뜨는 엔티티 종류 — 거래처·수주·제품 등 "뭐든 멘션 가능"을 보여줌
@@ -26,6 +26,8 @@ function FakeCursor({ x, y, clicking, visible }: { x: number; y: number; clickin
 
 interface Props {
   enabledModules: string[];
+  // 방금 켠 모듈 — 바뀔 때마다 미리보기를 그 모듈 화면으로 이동시킨다
+  focusToken?: { key: string; n: number } | null;
 }
 
 interface TopBar {
@@ -577,7 +579,7 @@ function MockChatFull({ inputText, showAutocomplete, mentionChip, inputRef, sugg
 
 // 실제 Sidebar와 같은 데이터(allNavGroups + 모듈 매핑)로 만든 미리보기.
 // 왼쪽에서 모듈을 켜고 끄면 위쪽 탭이 실시간으로 생기고 사라진다 — 탭을 누르면 그 화면의 실제 구조를 닮은 라이브 목업이 등장.
-export default function ModulePreview({ enabledModules }: Props) {
+export default function ModulePreview({ enabledModules, focusToken }: Props) {
   const groups = useMemo(
     () =>
       allNavGroups
@@ -672,6 +674,17 @@ export default function ModulePreview({ enabledModules }: Props) {
     // 마운트 시 1회만 재생 — scheduleSequence는 매 렌더 재생성되지만 안정된 ref/setter만 참조하므로 의도적으로 deps 제외
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 왼쪽에서 모듈을 하나 켤 때마다 그 모듈의 화면으로 미리보기를 점프시킴 — 진행 중인 데모는 중단
+  useEffect(() => {
+    if (!focusToken) return;
+    const match = flatItems.find((item) => !item.external && MENU_MODULE_MAP[item.href] === focusToken.key);
+    if (!match) return;
+    cancelSequence();
+    setCursor((c) => ({ ...c, visible: false, clicking: false }));
+    setManualHref(match.href);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusToken]);
 
   return (
     <div ref={panelRef} className='sticky top-4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md'>

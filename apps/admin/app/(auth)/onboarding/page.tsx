@@ -57,6 +57,8 @@ export default function OnboardingPage() {
   const [slugEdited, setSlugEdited] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set(PRESETS[0].keys));
   const [activePreset, setActivePreset] = useState<string | null>(PRESETS[0].name);
+  // 모듈 하나를 켤 때마다 오른쪽 미리보기를 그 모듈 화면으로 이동시키기 위한 신호 (n은 같은 모듈을 다시 켜도 effect가 반응하도록)
+  const [focusToken, setFocusToken] = useState<{ key: string; n: number } | null>(null);
   const [error, setError] = useState('');
   const [isPending, startTransition] = useTransition();
 
@@ -83,12 +85,15 @@ export default function OnboardingPage() {
 
   function toggleModule(key: string) {
     setActivePreset(null);
+    const turningOn = !selected.has(key);
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+    // 켤 때만 미리보기를 그 화면으로 점프 — 끌 때는 화면이 사라지는 것만으로 충분히 알 수 있음
+    if (turningOn) setFocusToken((t) => ({ key, n: (t?.n ?? 0) + 1 }));
   }
 
   function handleCreate() {
@@ -256,6 +261,7 @@ export default function OnboardingPage() {
               <div className='mockup-in' style={{ animationDelay: '150ms' }}>
                 <ModulePreview
                   enabledModules={[...CORE_MODULES.map((m) => m.key), ...Array.from(selected)]}
+                  focusToken={focusToken}
                 />
               </div>
               </div>

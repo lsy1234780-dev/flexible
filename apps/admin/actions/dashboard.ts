@@ -302,6 +302,7 @@ export interface DashboardStats {
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewDashboard')).previewDashboardStats();
   const supabase = await createClient();
   const ws = await getCurrentWorkspaceId();
 
@@ -410,6 +411,7 @@ export interface DashboardCharts {
 }
 
 export async function getDashboardCharts(): Promise<DashboardCharts> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewDashboard')).previewDashboardCharts();
   const supabase = await createClient();
   const ws = await getCurrentWorkspaceId();
   const month12 = dayjs().subtract(12, 'month').toISOString();

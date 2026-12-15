@@ -3,16 +3,18 @@
 import { useState, useRef, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import {
-  PackageOpen, ScanBarcode, ArrowLeft, Plus, Minus,
-  CheckCircle2, ChevronRight, Trash2, X, List,
-  AlertTriangle, Inbox,
-} from 'lucide-react';
+import { ChevronRight, ScanBarcode } from 'lucide-react';
 import {
   receiveItemByBarcode, completeReceiving, cancelReceiving,
   receiveToStaging, createTempProductAndReceive,
 } from '@/actions/receiving';
 import dayjs from 'dayjs';
+import BarcodeField from '@/components/BarcodeField';
+import Progress from '@/components/Progress';
+import QtyStepper from '@/components/QtyStepper';
+import ScanResult from '@/components/ScanResult';
+import WorkHeader from '@/components/WorkHeader';
+import { useConfirm } from '@/components/useConfirm';
 
 // ── 타입 ──
 
@@ -72,9 +74,12 @@ interface ScanItem {
 
 type ViewMode = 'orders' | 'items';
 
+const orderTitle = (order: ReceivingOrder) => order.title ?? `${dayjs(order.created_at).format('MM.DD')} 입고`;
+
 export default function ReceivingClient({ orders, pendingItems, history, stagingItems }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [confirm, confirmSheet] = useConfirm();
 
   const [viewMode, setViewMode] = useState<ViewMode>('orders');
   const [activeOrder, setActiveOrder] = useState<ReceivingOrder | null>(null);
@@ -153,27 +158,27 @@ export default function ReceivingClient({ orders, pendingItems, history, staging
   }
 
   // ── 입고완료 ──
-  function handleComplete() {
+  async function handleComplete() {
     if (!activeOrder) return;
     const totalExp = scanItems.reduce((s, i) => s + i.expected, 0);
     const totalRec = scanItems.reduce((s, i) => s + i.received, 0);
-    const msg = allComplete
-      ? '입고 완료 처리하시겠습니까?'
-      : `미입고 항목이 있습니다 (${totalRec}/${totalExp}개 스캔).\n현재 상태로 완료 처리하시겠습니까?`;
-    if (!confirm(msg)) return;
+    const ok = await confirm(allComplete
+      ? { title: '입고를 마칠까요?', description: '완료하면 사무실에서 최종 확인합니다.', confirmLabel: '입고 완료' }
+      : { title: '아직 다 들어오지 않았습니다', description: `${totalExp}개 중 ${totalRec}개만 스캔했습니다. 이대로 끝낼까요?`, confirmLabel: '이대로 끝내기' });
+    if (!ok) return;
     startTransition(async () => {
       const result = await completeReceiving(activeOrder.id);
       if (result.error) toast.error(result.error);
       else {
-        toast.success(`입고 완료 (${result.totalReceived}/${result.totalExpected}) — 확인 대기`);
+        toast.success(`${result.totalReceived}/${result.totalExpected}개 입고를 마쳤습니다. 사무실 확인을 기다립니다.`);
         exitScanMode();
       }
     });
   }
 
   // ── 취소 ──
-  function handleCancel(orderId: string) {
-    if (!confirm('이 입고지시서를 취소하시겠습니까?')) return;
+  async function handleCancel(orderId: string) {
+    if (!await confirm({ title: '이 입고 지시서를 취소할까요?', confirmLabel: '입고 취소', danger: true })) return;
     startTransition(async () => {
       const result = await cancelReceiving(orderId);
       if (result.error) toast.error(result.error);
@@ -214,7 +219,7 @@ export default function ReceivingClient({ orders, pendingItems, history, staging
       } else {
         setScanStatus('success');
         const isAutoMatch = result.autoMatched === true;
-        setScanMessage((isAutoMatch ? '✓ ' : '') + (result.message ?? '스테이징 입고'));
+        setScanMessage(result.message ?? '입고했습니다');
         setStagingLog((prev) => [{
           name: result.message ?? barcode,
           qty,
@@ -267,125 +272,46 @@ export default function ReceivingClient({ orders, pendingItems, history, staging
   }
 
   // ═══════════════════════════════════
-  // 스캔 모드 UI (출고관리와 동일 패턴)
+  // 지시서를 보며 스캔
   // ═══════════════════════════════════
   if (activeOrder) {
-    const orderLabel = activeOrder.title ?? dayjs(activeOrder.created_at).format('MM.DD') + ' 입고';
     const totalExpected = scanItems.reduce((s, i) => s + i.expected, 0);
     const totalReceived = scanItems.reduce((s, i) => s + i.received, 0);
 
     return (
-      <div className="flex flex-col h-full min-h-0">
-        {/* 헤더 */}
-        <div className="flex-none p-4 bg-gray-900 border-b border-gray-800">
-          <div className="flex items-center gap-3">
-            <button onClick={exitScanMode} className="text-gray-400 hover:text-white">
-              <ArrowLeft size={22} />
+      <div className="flex h-full min-h-0 flex-col">
+        <WorkHeader
+          title={orderTitle(activeOrder)}
+          meta={`${totalReceived}/${totalExpected}개 입고`}
+          onBack={exitScanMode}
+          progress={{ total: totalExpected, parts: [{ value: totalReceived, tone: 'done' }] }}
+          action={(
+            <button type="button" onClick={() => handleCancel(activeOrder.id)} disabled={isPending} className="-mr-2 h-12 flex-shrink-0 px-3 text-base font-medium text-red-300 active:text-red-200 disabled:opacity-50">
+              입고 취소
             </button>
-            <div className="flex-1">
-              <p className="font-bold text-white">{orderLabel}</p>
-              <p className="text-xs text-gray-500">
-                {totalReceived}/{totalExpected}개 입고
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleCancel(activeOrder.id)}
-              disabled={isPending}
-              className="text-red-400 hover:text-red-300 p-1.5"
-              title="입고 취소"
-            >
-              <Trash2 size={18} />
-            </button>
-          </div>
-        </div>
-
-        {/* 바코드 + 수량 */}
-        <div className="flex-none p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <ScanBarcode size={18} className="text-gray-500 shrink-0" />
-            <input
-              ref={barcodeRef}
-              type="text"
-              placeholder="바코드 스캔 대기 중..."
-              autoComplete="off"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleScan(barcodeRef.current?.value ?? '');
-                }
-              }}
-              className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-base text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500">수량</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setQuantityInput((q) => Math.max(1, q - 1))}
-                className="w-9 h-9 rounded-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 flex items-center justify-center"
-              >
-                <Minus size={14} />
-              </button>
-              <input
-                type="number"
-                min={1}
-                value={quantityInput}
-                onChange={(e) => setQuantityInput(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                className="w-16 bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-center text-white text-base focus:outline-none focus:border-emerald-500"
-              />
-              <button
-                type="button"
-                onClick={() => setQuantityInput((q) => q + 1)}
-                className="w-9 h-9 rounded-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 flex items-center justify-center"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-          </div>
-
-          {scanStatus !== 'idle' && (
-            <div className={`rounded-xl px-4 py-3 text-sm font-medium ${
-              scanStatus === 'success' ? 'bg-emerald-900/60 text-emerald-300' : 'bg-red-900/60 text-red-300'
-            }`}>
-              {scanMessage}
-            </div>
           )}
+        />
 
+        <div className="flex-none space-y-3 p-4 pb-3">
+          <BarcodeField inputRef={barcodeRef} onScan={handleScan} />
+          <ScanQty value={quantityInput} onChange={setQuantityInput} />
+          <ScanResult status={scanStatus} message={scanMessage} />
         </div>
 
-        {/* 제품 목록 */}
-        <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-2">
-          <p className="text-xs text-gray-500 uppercase tracking-widest">
-            입고 항목 ({scanItems.filter((i) => i.received >= i.expected).length}/{scanItems.length} 완료)
-          </p>
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
           {scanItems.map((item, idx) => {
             const done = item.received >= item.expected;
-            const over = item.received > item.expected;
+            const extra = item.received - item.expected;
             return (
-              <div key={idx} className={`rounded-xl p-4 transition-colors ${
-                over ? 'bg-amber-900/30 border border-amber-800/50'
-                : done ? 'bg-emerald-900/30 border border-emerald-800/50'
-                : 'bg-gray-900'
-              }`}>
-                <div className="flex items-center justify-between mb-1">
-                  <div>
-                    <p className={`font-medium text-sm ${over ? 'text-amber-300' : done ? 'text-emerald-300' : 'text-white'}`}>
-                      {item.productName}
-                    </p>
-                    <p className="text-xs text-gray-500 font-mono">{item.barcode}</p>
-                  </div>
-                  {over
-                    ? <span className="text-xs text-amber-400 font-bold shrink-0">초과 +{item.received - item.expected}</span>
-                    : done && <CheckCircle2 size={20} className="text-emerald-400 shrink-0" />
-                  }
+              <div key={idx} className={`flex items-center gap-3 rounded-xl p-4 transition-colors ${extra > 0 ? 'bg-amber-900/60' : done ? 'bg-emerald-900/60' : 'bg-surface'}`}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-medium break-keep">{item.productName}</p>
+                  <p className="text-sm text-soft tabular-nums">{item.barcode}</p>
                 </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-gray-400">지시: {item.expected}개</p>
-                  <p className={`text-base font-bold ${over ? 'text-amber-400' : done ? 'text-emerald-400' : 'text-white'}`}>
-                    {item.received}/{item.expected}
+                <div className="flex-shrink-0 text-right">
+                  <p className="text-xl font-semibold tabular-nums">{item.received}<span className="text-base font-normal text-soft">/{item.expected}</span></p>
+                  <p className={`text-sm font-medium ${extra > 0 ? 'text-amber-300' : done ? 'text-emerald-300' : 'text-soft'}`}>
+                    {extra > 0 ? `${extra}개 초과` : done ? '완료' : `${-extra}개 남음`}
                   </p>
                 </div>
               </div>
@@ -393,399 +319,197 @@ export default function ReceivingClient({ orders, pendingItems, history, staging
           })}
         </div>
 
-        {/* 하단 완료 버튼 */}
-        <div className="flex-none p-4 border-t border-gray-800 bg-gray-900">
+        <div className="flex-none border-t border-line bg-deep p-4">
           <button
             type="button"
             onClick={handleComplete}
             disabled={!hasAnyReceived || isPending}
-            className={`w-full h-14 rounded-xl text-lg font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 ${
-              allComplete
-                ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white'
-                : hasAnyReceived
-                  ? 'bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white'
-                  : 'bg-gray-800 text-gray-500'
-            }`}
+            className={`h-14 w-full rounded-xl text-lg font-semibold transition-colors disabled:bg-raised disabled:text-soft ${allComplete ? 'bg-blue-600 active:bg-blue-700' : 'bg-amber-700 active:bg-amber-800'}`}
           >
-            <PackageOpen size={22} />
-            {isPending ? '처리 중...' : allComplete ? '입고 완료' : '부분 입고 완료'}
+            {isPending ? '처리 중...' : allComplete ? '입고 완료' : hasAnyReceived ? '일부만 입고하고 끝내기' : '먼저 바코드를 스캔해 주세요'}
           </button>
         </div>
+        {confirmSheet}
       </div>
     );
   }
 
   // ═══════════════════════════════════
-  // 스테이징 스캔 모드 UI
+  // 지시서 없이 스캔
   // ═══════════════════════════════════
   if (stagingScanMode) {
     return (
-      <div className="flex flex-col h-full min-h-0">
-        {/* 헤더 */}
-        <div className="flex-none p-4 bg-gray-900 border-b border-gray-800">
-          <div className="flex items-center gap-3">
-            <button onClick={exitStagingScan} className="text-gray-400 hover:text-white">
-              <ArrowLeft size={22} />
-            </button>
-            <div className="flex-1">
-              <p className="font-bold text-white">스테이징 입고</p>
-              <p className="text-xs text-gray-500">지시서 무관 — 스캔 후 사무실에서 매칭</p>
-            </div>
-          </div>
-        </div>
+      <div className="flex h-full min-h-0 flex-col">
+        <WorkHeader title="지시서 없이 입고" meta="스캔해 두면 사무실에서 지시서와 맞춥니다" onBack={exitStagingScan} />
 
-        {/* 바코드 + 수량 */}
-        <div className="flex-none p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <ScanBarcode size={18} className="text-gray-500 shrink-0" />
-            <input
-              ref={stagingBarcodeRef}
-              type="text"
-              placeholder="바코드 스캔 대기 중..."
-              autoComplete="off"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleStagingScan(stagingBarcodeRef.current?.value ?? '');
-                }
-              }}
-              className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-base text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
-            />
-          </div>
+        <div className="flex-none space-y-3 p-4 pb-3">
+          <BarcodeField inputRef={stagingBarcodeRef} onScan={handleStagingScan} />
+          <ScanQty value={quantityInput} onChange={setQuantityInput} />
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500">수량</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setQuantityInput((q) => Math.max(1, q - 1))}
-                className="w-9 h-9 rounded-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 flex items-center justify-center"
-              >
-                <Minus size={14} />
-              </button>
-              <input
-                type="number"
-                min={1}
-                value={quantityInput}
-                onChange={(e) => setQuantityInput(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                className="w-16 bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-center text-white text-base focus:outline-none focus:border-amber-500"
-              />
-              <button
-                type="button"
-                onClick={() => setQuantityInput((q) => q + 1)}
-                className="w-9 h-9 rounded-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 flex items-center justify-center"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-          </div>
-
-          {/* 임시상품 생성 프롬프트 */}
-          {tempPrompt && (
-            <div className="bg-amber-900/60 rounded-xl p-4 space-y-3">
-              <div className="flex items-start gap-2">
-                <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-amber-200">미등록 바코드</p>
-                  <p className="text-xs text-amber-300/80 mt-0.5 font-mono">{tempPrompt.barcode}</p>
-                  <p className="text-xs text-amber-300/80 mt-1">임시 상품을 생성하고 입고를 진행하시겠습니까?</p>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleTempProductConfirm}
-                  disabled={isPending}
-                  className="flex-1 py-2 bg-amber-600 text-white text-sm font-bold rounded-lg hover:bg-amber-700 disabled:opacity-50"
-                >
-                  예, 임시상품 추가
-                </button>
+          {tempPrompt ? (
+            <div role="alert" className="rounded-xl bg-amber-900/70 p-4">
+              <p className="text-base font-semibold">등록되지 않은 바코드입니다</p>
+              <p className="text-sm break-all text-amber-100 tabular-nums">{tempPrompt.barcode}</p>
+              <p className="mt-1 text-sm break-keep text-amber-100">임시 상품으로 만들어 {tempPrompt.qty}개를 입고할까요?</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => { setTempPrompt(null); setScanStatus('idle'); stagingBarcodeRef.current?.focus(); }}
-                  className="px-4 py-2 bg-gray-700 text-gray-300 text-sm rounded-lg hover:bg-gray-600"
+                  className="h-12 rounded-lg bg-black/30 text-base font-medium active:bg-black/50"
                 >
                   취소
                 </button>
+                <button type="button" onClick={handleTempProductConfirm} disabled={isPending} className="h-12 rounded-lg bg-white text-base font-semibold text-ink active:bg-amber-100 disabled:opacity-60">
+                  {isPending ? '처리 중...' : '임시 상품 입고'}
+                </button>
               </div>
             </div>
-          )}
-
-          {scanStatus !== 'idle' && !tempPrompt && (
-            <div className={`rounded-xl px-4 py-3 text-sm font-medium ${
-              scanStatus === 'success' ? 'bg-emerald-900/60 text-emerald-300' : 'bg-red-900/60 text-red-300'
-            }`}>
-              {scanMessage}
-            </div>
-          )}
-
+          ) : <ScanResult status={scanStatus} message={scanMessage} />}
         </div>
 
-        {/* 스캔 로그 */}
-        <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-2">
-          <p className="text-xs text-gray-500 uppercase tracking-widest">
-            스캔 이력 ({stagingLog.length}건)
-          </p>
-          {stagingLog.length === 0 ? (
-            <div className="text-center py-8 text-gray-600">
-              <Inbox size={32} className="mx-auto mb-2 opacity-30" />
-              <p className="text-sm">바코드를 스캔하세요</p>
-            </div>
-          ) : (
-            stagingLog.map((log, idx) => (
-              <div key={idx} className={`rounded-xl p-3 ${
-                log.autoMatched ? 'bg-emerald-900/20 border border-emerald-800/30'
-                : log.isTemp ? 'bg-amber-900/20 border border-amber-800/30'
-                : 'bg-gray-900'
-              }`}>
-                <div className="flex items-center justify-between">
-                  <p className={`text-sm font-medium ${
-                    log.autoMatched ? 'text-emerald-300'
-                    : log.isTemp ? 'text-amber-300'
-                    : 'text-white'
-                  }`}>
-                    {log.isTemp && <AlertTriangle size={12} className="inline mr-1" />}
-                    {log.autoMatched && <CheckCircle2 size={12} className="inline mr-1" />}
-                    {log.name}
-                  </p>
-                  <span className="text-xs text-gray-500">{log.qty}개</span>
-                </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <h2 className="pb-1 text-sm font-medium text-soft">방금 스캔한 것 {stagingLog.length}건</h2>
+          {stagingLog.length === 0 && <p className="py-12 text-center text-base text-soft">스캔하면 여기에 쌓입니다</p>}
+          {stagingLog.map((log, idx) => (
+            <div key={idx} className="flex items-center gap-3 border-b border-line py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-base break-keep">{log.name}</p>
+                <p className={`text-sm ${log.autoMatched ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {log.autoMatched ? '지시서에 자동으로 맞춤' : log.isTemp ? '임시 상품, 사무실 확인 필요' : '사무실 확인 대기'}
+                </p>
               </div>
-            ))
-          )}
+            </div>
+          ))}
         </div>
 
-        {/* 미매칭 스테이징 현황 */}
         {stagingItems.length > 0 && (
-          <div className="flex-none p-4 border-t border-gray-800 bg-gray-900">
-            <p className="text-xs text-gray-500 mb-1">
-              미매칭 스테이징: {stagingItems.length}건
-            </p>
-          </div>
+          <p className="flex-none border-t border-line bg-deep px-4 py-3 text-sm text-soft">사무실 확인을 기다리는 입고 {stagingItems.length}건</p>
         )}
       </div>
     );
   }
 
   // ═══════════════════════════════════
-  // 목록 UI — 탭: 지시서별 / 전체 물품
+  // 목록 — 지시서별 / 제품별
   // ═══════════════════════════════════
   return (
-    <div className="p-4 space-y-4">
-      {/* 뷰 전환 탭 */}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setViewMode('orders')}
-          className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-colors ${
-            viewMode === 'orders'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-          }`}
-        >
-          입고지시서 ({orders.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('items')}
-          className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-colors ${
-            viewMode === 'items'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-          }`}
-        >
-          전체 미입고 ({pendingItems.length})
-        </button>
+    <div className="mx-auto max-w-2xl space-y-5 p-4">
+      <h1 className="text-xl font-semibold">입고</h1>
+
+      <div role="group" aria-label="보는 방법" className="grid grid-cols-2 gap-1 rounded-xl bg-deep p-1">
+        {([['orders', `지시서별 ${orders.length}`], ['items', `제품별 ${pendingItems.length}`]] as const).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={viewMode === mode}
+            onClick={() => setViewMode(mode)}
+            className={`h-12 rounded-lg text-base font-semibold tabular-nums transition-colors ${viewMode === mode ? 'bg-raised text-white' : 'text-soft active:text-white'}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* ── 지시서별 보기 ── */}
       {viewMode === 'orders' && (
-        <>
-          {orders.length === 0 ? (
-            <div className="text-center py-16 text-gray-600">
-              <PackageOpen size={48} className="mx-auto mb-3 opacity-30" />
-              <p>대기 중인 입고지시서가 없습니다</p>
-            </div>
-          ) : (
-            orders.map((order) => {
-              const totalExpected = order.receiving_items.reduce((s, i) => s + i.expected_quantity, 0);
-              const totalReceived = order.receiving_items.reduce((s, i) => s + i.received_quantity, 0);
-              const productCount = order.receiving_items.length;
-              const isInProgress = order.status === 'in_progress';
-
-              return (
-                <button
-                  key={order.id}
-                  type="button"
-                  onClick={() => enterScanMode(order)}
-                  className={`w-full rounded-xl p-4 text-left transition-colors ${
-                    isInProgress
-                      ? 'bg-emerald-900/30 border border-emerald-800/50 hover:bg-emerald-900/50'
-                      : 'bg-gray-900 hover:bg-gray-800 active:bg-gray-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className={`font-bold ${isInProgress ? 'text-emerald-300' : 'text-white'}`}>
-                        {order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {dayjs(order.created_at).format('MM.DD HH:mm')}
-                        {isInProgress && ' · 진행 중'}
-                      </p>
-                    </div>
-                    <ChevronRight size={20} className="text-gray-600" />
-                  </div>
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-xs text-gray-400">
-                      {productCount}종 / {totalExpected}개
+        <div className="space-y-2">
+          {orders.length === 0 && <p className="py-12 text-center text-base text-soft">대기 중인 입고 지시서가 없습니다</p>}
+          {orders.map((order) => {
+            const totalExpected = order.receiving_items.reduce((s, i) => s + i.expected_quantity, 0);
+            const totalReceived = order.receiving_items.reduce((s, i) => s + i.received_quantity, 0);
+            return (
+              <button key={order.id} type="button" onClick={() => enterScanMode(order)} className="block w-full rounded-xl bg-surface p-4 text-left transition-colors active:bg-raised">
+                <span className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-lg font-semibold break-keep">{orderTitle(order)}</span>
+                    <span className="block text-sm text-soft tabular-nums">
+                      {order.receiving_items.length}종 {totalExpected}개, {dayjs(order.created_at).format('MM.DD HH:mm')} 등록
                     </span>
-                    {totalReceived > 0 && (
-                      <span className="text-xs text-emerald-400 font-bold">
-                        {totalReceived}/{totalExpected} 입고
-                      </span>
-                    )}
-                  </div>
-                  {/* 진행 바 */}
-                  {totalExpected > 0 && (
-                    <div className="mt-2 h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-500 rounded-full transition-all"
-                        style={{ width: `${Math.min(100, (totalReceived / totalExpected) * 100)}%` }}
-                      />
-                    </div>
-                  )}
-                </button>
-              );
-            })
-          )}
-        </>
+                  </span>
+                  {order.status === 'in_progress' && <span className="flex-shrink-0 rounded-md bg-blue-600 px-2 py-0.5 text-sm font-medium">진행 중</span>}
+                  <ChevronRight size={24} className="flex-shrink-0 text-soft" />
+                </span>
+                {totalReceived > 0 && (
+                  <span className="mt-3 block">
+                    <Progress total={totalExpected} parts={[{ value: totalReceived, tone: 'done' }]} />
+                    <span className="mt-1.5 block text-sm text-soft tabular-nums">{totalReceived}/{totalExpected}개 입고</span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       )}
 
-      {/* ── 전체 미입고 물품 보기 ── */}
       {viewMode === 'items' && (
-        <>
-          {/* 스테이징 스캔 버튼 */}
-          <button
-            type="button"
-            onClick={() => setStagingScanMode(true)}
-            className="w-full py-3 rounded-xl bg-amber-600 text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-amber-700 active:bg-amber-800 transition-colors"
-          >
-            <ScanBarcode size={18} />
-            바코드 스캔 입고
+        <div className="space-y-3">
+          <button type="button" onClick={() => setStagingScanMode(true)} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-lg font-semibold active:bg-blue-700">
+            <ScanBarcode size={22} />
+            지시서 없이 스캔하기
           </button>
 
-          {/* 미매칭 스테이징 현황 */}
           {stagingItems.length > 0 && (
-            <div className="bg-amber-900/20 border border-amber-800/30 rounded-xl p-3">
-              <p className="text-xs text-amber-400 font-bold mb-1">
-                미매칭 스테이징 {stagingItems.length}건
-              </p>
-              <p className="text-xs text-gray-500">사무실에서 입고지시서와 매칭 대기 중</p>
-            </div>
+            <p className="rounded-xl bg-amber-900/60 px-4 py-3 text-base break-keep text-amber-100">사무실 확인을 기다리는 입고가 {stagingItems.length}건 있습니다.</p>
           )}
+          {pendingItems.length === 0 && stagingItems.length === 0 && <p className="py-12 text-center text-base text-soft">들어올 물건이 없습니다</p>}
 
-          {pendingItems.length === 0 && stagingItems.length === 0 ? (
-            <div className="text-center py-16 text-gray-600">
-              <List size={48} className="mx-auto mb-3 opacity-30" />
-              <p>미입고 물품이 없습니다</p>
-            </div>
-          ) : pendingItems.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-xs text-gray-500">
-                전체 지시서 합산 · 미입고 수량 기준
-              </p>
-              {pendingItems.map((item) => {
-                const totalDone = item.totalReceived + item.staged;
-                const hasStaging = item.staged > 0;
-                const onlyStaging = item.totalExpected === 0 && item.staged > 0;
-                return (
-                  <div key={item.product_id} className={`rounded-xl p-4 ${hasStaging ? 'bg-gray-900 border border-amber-800/30' : 'bg-gray-900'}`}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-white text-sm">{item.productName}</p>
-                        <p className="text-xs text-gray-500 font-mono">{item.barcode}</p>
-                      </div>
-                      <div className="text-right">
-                        {onlyStaging ? (
-                          <>
-                            <p className="text-base font-bold text-amber-400">{item.staged}개</p>
-                            <p className="text-xs text-amber-500">스테이징</p>
-                          </>
-                        ) : (
-                          <>
-                            <p className={`text-base font-bold ${item.remaining > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                              {totalDone}/{item.totalExpected}
-                            </p>
-                            <div className="flex items-center gap-1.5 justify-end">
-                              {item.totalReceived > 0 && (
-                                <span className="text-xs text-emerald-500">{item.totalReceived} 확정</span>
-                              )}
-                              {hasStaging && (
-                                <span className="text-xs text-amber-400">{item.staged} 스테이징</span>
-                              )}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    {/* 진행 바 */}
-                    {item.totalExpected > 0 && (
-                      <div className="mt-2 h-1.5 bg-gray-800 rounded-full overflow-hidden flex">
-                        {item.totalReceived > 0 && (
-                          <div
-                            className="h-full bg-emerald-500 rounded-l-full"
-                            style={{ width: `${Math.min(100, (item.totalReceived / item.totalExpected) * 100)}%` }}
-                          />
-                        )}
-                        {hasStaging && (
-                          <div
-                            className="h-full bg-amber-500"
-                            style={{ width: `${Math.min(100 - (item.totalReceived / item.totalExpected) * 100, (item.staged / item.totalExpected) * 100)}%` }}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </>
-      )}
-
-      {/* ── 최근 완료 이력 ── */}
-      {history.length > 0 && (
-        <>
-          <p className="text-xs text-gray-500 uppercase tracking-widest pt-2">최근 입고 이력</p>
-          {history.map((order) => {
-            const totalQty = order.receiving_items.reduce((s, i) => s + i.received_quantity, 0);
-            const isCancelled = order.status === 'cancelled';
+          {pendingItems.length > 0 && <p className="text-sm text-soft">모든 지시서를 합친 수량입니다</p>}
+          {pendingItems.map((item) => {
+            const onlyStaging = item.totalExpected === 0;
             return (
-              <div
-                key={order.id}
-                className={`rounded-xl p-4 flex items-center justify-between ${
-                  isCancelled ? 'bg-red-900/20' : 'bg-gray-900/50'
-                }`}
-              >
-                <div>
-                  <p className={`font-medium text-sm ${isCancelled ? 'text-red-400 line-through' : 'text-gray-400'}`}>
-                    {order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'} — {totalQty}개
-                  </p>
-                  <p className="text-xs text-gray-600 mt-0.5">
-                    {order.completed_at ? dayjs(order.completed_at).format('MM.DD HH:mm') : dayjs(order.created_at).format('MM.DD HH:mm')}
-                    {isCancelled && ' (취소됨)'}
+              <div key={item.product_id} className="rounded-xl bg-surface p-4">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-medium break-keep">{item.productName}</p>
+                    <p className="text-sm text-soft tabular-nums">{item.barcode}</p>
+                  </div>
+                  <p className="flex-shrink-0 text-xl font-semibold tabular-nums">
+                    {onlyStaging ? `${item.staged}개` : <>{item.totalReceived + item.staged}<span className="text-base font-normal text-soft">/{item.totalExpected}</span></>}
                   </p>
                 </div>
-                {isCancelled
-                  ? <X size={18} className="text-red-500" />
-                  : <CheckCircle2 size={18} className="text-emerald-500" />
-                }
+                {!onlyStaging && (
+                  <div className="mt-3">
+                    <Progress total={item.totalExpected} parts={[{ value: item.totalReceived, tone: 'done' }, { value: item.staged, tone: 'wait' }]} />
+                  </div>
+                )}
+                {item.staged > 0 && <p className="mt-1.5 text-sm text-amber-300">{onlyStaging ? '지시서 없음, 사무실 확인 대기' : `${item.staged}개는 사무실 확인 대기`}</p>}
               </div>
             );
           })}
-        </>
+        </div>
       )}
+
+      {history.length > 0 && (
+        <section className="pt-3">
+          <h2 className="text-base font-medium text-soft">최근 입고</h2>
+          {history.map((order) => {
+            const cancelled = order.status === 'cancelled';
+            return (
+              <div key={order.id} className="flex items-center gap-3 border-b border-line py-3">
+                <div className="min-w-0 flex-1">
+                  <p className={`text-base break-keep ${cancelled ? 'text-soft line-through' : ''}`}>{orderTitle(order)}</p>
+                  <p className="text-sm text-soft tabular-nums">{dayjs(order.completed_at ?? order.created_at).format('MM.DD HH:mm')}</p>
+                </div>
+                <div className="flex-shrink-0 text-right">
+                  <p className="text-base tabular-nums">{order.receiving_items.reduce((s, i) => s + i.received_quantity, 0)}개</p>
+                  <p className={`text-sm ${cancelled ? 'text-red-300' : order.status === 'completed' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {cancelled ? '취소됨' : order.status === 'completed' ? '완료' : '사무실 확인 대기'}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** 한 번 스캔할 때 몇 개로 셀지 */
+function ScanQty({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-base break-keep text-soft">한 번에 셀 수량</span>
+      <QtyStepper label="한 번에 셀 수량" value={value} min={1} onChange={onChange} />
     </div>
   );
 }

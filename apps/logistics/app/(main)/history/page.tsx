@@ -1,109 +1,71 @@
-import { getLogisticsHistory } from '@/actions/orders';
-import { PackageCheck, Truck, ArrowDownToLine, ArrowUpFromLine, PackageOpen } from 'lucide-react';
+import { Fragment } from 'react';
 import dayjs from 'dayjs';
+import { getLogisticsHistory } from '@/actions/orders';
 
 export const dynamic = 'force-dynamic';
+
+type HistoryItem = Awaited<ReturnType<typeof getLogisticsHistory>>[number];
+
+interface Row { title: string; meta: string; memo: string | null; kind: string; tone: 'in' | 'out' | 'plain'; amount: string | null }
+
+const TONE = { in: 'text-sky-300', out: 'text-orange-300', plain: 'text-white' };
+
+function toRow(item: HistoryItem): Row {
+  if (item.kind === 'inventory') {
+    const isIn = item.type === 'in';
+    return {
+      title: item.productName, meta: item.barcode, memo: item.memo, kind: isIn ? '입고' : '출고',
+      tone: isIn ? 'in' : 'out', amount: `${isIn ? '+' : '-'}${item.quantity}`,
+    };
+  }
+  if (item.kind === 'receiving') {
+    const rest = item.productCount > 3 ? ` 외 ${item.productCount - 3}종` : '';
+    return {
+      title: item.title ?? `${item.productNames.join(', ')}${rest}`, meta: `${item.productCount}종 ${item.totalQty}개`, memo: null,
+      kind: '입고 완료', tone: 'in', amount: `+${item.totalQty}`,
+    };
+  }
+  return {
+    title: item.companyName, meta: item.orderNumber ?? '주문번호 없음', memo: item.memo,
+    kind: item.action === '집하완료' ? '집하 완료' : '출하 완료', tone: 'plain', amount: null,
+  };
+}
+
+function dayLabel(iso: string): string {
+  const diff = dayjs().startOf('day').diff(dayjs(iso).startOf('day'), 'day');
+  return diff === 0 ? '오늘' : diff === 1 ? '어제' : dayjs(iso).format('M월 D일');
+}
 
 export default async function HistoryPage() {
   const history = await getLogisticsHistory(50);
 
   return (
-    <div className="p-4 space-y-2">
-      <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
-        처리 이력 (최근 50건)
-      </p>
+    <div className="mx-auto max-w-2xl p-4">
+      <h1 className="text-xl font-semibold">처리 이력</h1>
+      <p className="mt-0.5 text-sm text-soft">최근 50건까지 보입니다</p>
 
-      {history.length === 0 ? (
-        <div className="text-center py-16 text-gray-600">처리 이력이 없습니다</div>
-      ) : (
-        history.map((item) => {
-          if (item.kind === 'inventory') {
-            const isIn = item.type === 'in';
-            return (
-              <div key={item.id} className="bg-gray-900 rounded-xl p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-                    isIn ? 'bg-blue-900/50 text-blue-400' : 'bg-red-900/50 text-red-400'
-                  }`}>
-                    {isIn ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-white text-sm">{item.productName}</p>
-                      <span className={`text-xs px-1.5 py-0.5 rounded ${
-                        isIn ? 'bg-blue-900/40 text-blue-300' : 'bg-red-900/40 text-red-300'
-                      }`}>
-                        {isIn ? '입고' : '출고'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500 font-mono">{item.barcode}</p>
-                    {item.memo && <p className="text-xs text-gray-600 mt-0.5">{item.memo}</p>}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className={`text-lg font-bold ${isIn ? 'text-blue-400' : 'text-red-400'}`}>
-                    {isIn ? '+' : '-'}{item.quantity}
-                  </span>
-                  <p className="text-xs text-gray-600">{dayjs(item.created_at).format('MM.DD HH:mm')}</p>
-                </div>
-              </div>
-            );
-          }
+      {history.length === 0 && <p className="py-20 text-center text-base text-soft">아직 처리한 내역이 없습니다</p>}
 
-          if (item.kind === 'receiving') {
-            return (
-              <div key={item.id} className="bg-gray-900 rounded-xl p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-emerald-900/50 text-emerald-400">
-                    <PackageOpen size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-white text-sm">
-                        {item.title ?? item.productNames.join(', ')}{!item.title && item.productCount > 3 ? ` 외 ${item.productCount - 3}종` : ''}
-                      </p>
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-emerald-900/40 text-emerald-300">입고완료</span>
-                    </div>
-                    <p className="text-xs text-gray-500">{item.productCount}종 / {item.totalQty}개</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="text-lg font-bold text-emerald-400">+{item.totalQty}</span>
-                  <p className="text-xs text-gray-600">{dayjs(item.created_at).format('MM.DD HH:mm')}</p>
-                </div>
+      {history.map((item, i) => {
+        const row = toRow(item);
+        const newDay = i === 0 || !dayjs(history[i - 1].created_at).isSame(item.created_at, 'day');
+        return (
+          <Fragment key={`${item.kind}-${item.id}`}>
+            {newDay && <h2 className="pt-6 pb-1 text-sm font-medium text-soft">{dayLabel(item.created_at)}</h2>}
+            <div className="flex items-center gap-3 border-b border-line py-3.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-medium break-keep">{row.title}</p>
+                <p className="truncate text-sm text-soft tabular-nums">{row.meta}</p>
+                {row.memo && <p className="text-sm break-keep text-soft">{row.memo}</p>}
               </div>
-            );
-          }
-
-          const isPack = item.action === '집하완료';
-          return (
-            <div key={item.id} className="bg-gray-900 rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-                  isPack ? 'bg-yellow-900/50 text-yellow-400' : 'bg-green-900/50 text-green-400'
-                }`}>
-                  {isPack ? <PackageCheck size={18} /> : <Truck size={18} />}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium text-white text-sm">{item.companyName}</p>
-                    <span className={`text-xs px-1.5 py-0.5 rounded ${
-                      isPack ? 'bg-yellow-900/40 text-yellow-300' : 'bg-green-900/40 text-green-300'
-                    }`}>
-                      {item.action}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500 font-mono">{item.orderNumber ?? '-'}</p>
-                  {item.memo && <p className="text-xs text-gray-600 mt-0.5">{item.memo}</p>}
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-gray-600">{dayjs(item.created_at).format('MM.DD HH:mm')}</p>
+              <div className="flex-shrink-0 text-right">
+                <p className={`text-base font-semibold tabular-nums ${TONE[row.tone]}`}>{row.kind}{row.amount && ` ${row.amount}`}</p>
+                <p className="text-sm text-soft tabular-nums">{dayjs(item.created_at).format('HH:mm')}</p>
               </div>
             </div>
-          );
-        })
-      )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }

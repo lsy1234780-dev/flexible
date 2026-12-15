@@ -29,3 +29,19 @@
     cursor: not-allowed;
   }
 }
+
+/* ─── 남색 작업 화면 (로그인 제외) ─── */
+@theme inline {
+  --color-ink: #0a1530;
+  --color-deep: #0f1f42;
+  --color-surface: #16274f;
+  --color-raised: #24396b;
+  --color-line: #2b4076;
+  --color-soft: #a9b9d9;
+}
+
+.header-surface {
+  background:
+    radial-gradient(60% 200% at 100% 0, #2c59b8 0, transparent 70%),
+    #0f1f42;
+}

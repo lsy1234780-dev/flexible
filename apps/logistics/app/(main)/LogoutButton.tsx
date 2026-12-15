@@ -11,10 +11,11 @@ export function LogoutButton() {
     <button
       onClick={() => startTransition(() => signOut())}
       disabled={isPending}
-      className="p-1.5 text-gray-500 hover:text-white transition-colors"
+      aria-label="로그아웃"
+      className="flex h-12 w-12 items-center justify-center text-white/80 active:text-white"
       title="로그아웃"
     >
-      <LogOut size={18} />
+      <LogOut size={20} />
     </button>
   );
 }

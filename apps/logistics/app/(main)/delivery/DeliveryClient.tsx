@@ -3,12 +3,15 @@
 import { useState, useRef, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import {
-  PackageCheck, CheckCircle2, ChevronRight, ScanBarcode, ArrowLeft, Plus, Minus,
-} from 'lucide-react';
+import { Check, CheckCircle2, ChevronRight } from 'lucide-react';
 import { packOrder, batchCompleteOrders } from '@/actions/orders';
 import { getShipmentSerials, getAvailableSerials, logisticsAssignSerial } from '@/actions/shipments';
 import dayjs from 'dayjs';
+import BarcodeField from '@/components/BarcodeField';
+import QtyStepper from '@/components/QtyStepper';
+import ScanResult from '@/components/ScanResult';
+import WorkHeader from '@/components/WorkHeader';
+import { useConfirm } from '@/components/useConfirm';
 
 interface OrderItem {
   id: string;
@@ -81,19 +84,20 @@ interface AssignedSerialInfo {
   quantity: number;
 }
 
-function levelChipColor(level: string): string {
-  switch (level) {
-    case 'L0': return 'bg-emerald-500/20 text-emerald-400';
-    case 'L1': return 'bg-cyan-500/20 text-cyan-400';
-    case 'L2': return 'bg-amber-500/20 text-amber-400';
-    case 'L3': return 'bg-red-500/20 text-red-400';
-    default: return 'bg-gray-500/20 text-gray-400';
-  }
+// 시리얼을 어떻게 챙겨야 하는 주문인지 (L0은 시리얼을 따로 보지 않는다)
+const LEVEL_LABEL: Record<string, string> = { L1: '시리얼 고르기', L2: '시리얼 확인', L3: '시리얼 고르기' };
+
+const orderLabel = (order: { id: string; order_number: string | null }) => order.order_number ?? order.id.slice(0, 8).toUpperCase();
+
+function itemSummary(items: { quantity: number; products: { name: string } | null }[]): string {
+  const names = items.slice(0, 2).map((i) => `${i.products?.name ?? '?'} ${i.quantity}개`).join(', ');
+  return items.length > 2 ? `${names} 외 ${items.length - 2}종` : names;
 }
 
 export default function DeliveryClient({ shippedOrders, packedOrders, completedOrders }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [confirm, confirmSheet] = useConfirm();
 
   const [activeOrder, setActiveOrder] = useState<ShippedOrder | null>(null);
   const [scanItems, setScanItems] = useState<ScanItem[]>([]);
@@ -197,7 +201,7 @@ export default function DeliveryClient({ shippedOrders, packedOrders, completedO
       getAvailableSerials(item.productId, 50).then((data) => {
         setAvailableSerialsList(data as unknown as AvailableSerial[]);
       }).catch(() => {
-        toast.error('시리얼 조회 실패');
+        toast.error('시리얼을 불러오지 못했습니다');
       }).finally(() => {
         setLoadingSerials(false);
       });
@@ -263,14 +267,6 @@ export default function DeliveryClient({ shippedOrders, packedOrders, completedO
     });
   }
 
-  function adjustScanned(idx: number, delta: number) {
-    setScanItems((prev) => prev.map((si, i) => {
-      if (i !== idx) return si;
-      const next = Math.max(0, Math.min(si.scanned + delta, si.required));
-      return { ...si, scanned: next };
-    }));
-  }
-
   function setScannedQty(idx: number, value: number) {
     setScanItems((prev) => prev.map((si, i) => {
       if (i !== idx) return si;
@@ -298,9 +294,9 @@ export default function DeliveryClient({ shippedOrders, packedOrders, completedO
     else setSelectedPacked(new Set(packedOrders.map((o) => o.id)));
   }
 
-  function handleBatchComplete() {
+  async function handleBatchComplete() {
     if (selectedPacked.size === 0) return;
-    if (!confirm(`${selectedPacked.size}건을 일괄 출하완료 처리하시겠습니까?`)) return;
+    if (!await confirm({ title: `${selectedPacked.size}건을 출하 완료로 바꿀까요?`, confirmLabel: '출하 완료' })) return;
     startTransition(async () => {
       const results = await batchCompleteOrders(Array.from(selectedPacked));
       const successCount = results.filter((r) => r.success).length;
@@ -312,10 +308,10 @@ export default function DeliveryClient({ shippedOrders, packedOrders, completedO
     });
   }
 
-  function handlePackComplete() {
+  async function handlePackComplete() {
     if (!activeOrder) return;
     const name = activeOrder.companies?.name ?? '';
-    if (!confirm(`${name} 집하를 완료 처리하시겠습니까?`)) return;
+    if (!await confirm({ title: `${name} 집하를 마칠까요?`, description: '완료하면 출하 대기로 넘어갑니다.', confirmLabel: '집하 완료' })) return;
     startTransition(async () => {
       const result = await packOrder(activeOrder.id);
       if (result.error) toast.error(result.error);
@@ -325,347 +321,230 @@ export default function DeliveryClient({ shippedOrders, packedOrders, completedO
 
   // ── 스캔 모드 ──
   if (activeOrder) {
-    const orderLabel = activeOrder.order_number ?? activeOrder.id.slice(0, 8).toUpperCase();
+    const required = scanItems.reduce((s, i) => s + i.required, 0);
+    const scanned = scanItems.reduce((s, i) => s + i.scanned, 0);
+    const total = isAdminSerial ? assignedSerials.length : required;
+    const done = isAdminSerial ? checkedSerials.size : scanned;
     return (
-      <div className="flex flex-col h-full">
-        <div className="flex-none p-4 bg-gray-900 border-b border-gray-800">
-          <div className="flex items-center gap-3">
-            <button onClick={exitScanMode} className="text-gray-400 hover:text-white">
-              <ArrowLeft size={22} />
-            </button>
-            <div>
-              <p className="font-bold text-white">{activeOrder.companies?.name ?? '-'}</p>
-              <p className="text-xs text-gray-500 font-mono">{orderLabel}</p>
-            </div>
-          </div>
-        </div>
+      <div className="flex h-full flex-col">
+        <WorkHeader
+          title={activeOrder.companies?.name ?? '-'}
+          meta={`${orderLabel(activeOrder)}, ${done}/${total}개 확인`}
+          onBack={exitScanMode}
+          progress={{ total, parts: [{ value: done, tone: 'done' }] }}
+        />
 
         {isAdminSerial ? (
-          /* ── L1 어드민 배정: 체크리스트 모드 ── */
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-xs text-gray-500 uppercase tracking-widest">
-                배정 시리얼 확인 ({checkedSerials.size}/{assignedSerials.length})
-              </p>
-              <span className="text-xs text-amber-400 font-medium">L2 · 어드민 배정</span>
-            </div>
-            {assignedSerials.length === 0 ? (
-              <p className="text-center text-gray-600 py-8">배정된 시리얼이 없습니다</p>
-            ) : (
-              assignedSerials.map((s) => {
-                const checked = checkedSerials.has(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => toggleChecked(s.id)}
-                    className={`w-full rounded-xl p-4 text-left transition-colors ${
-                      checked
-                        ? 'bg-green-900/30 border border-green-800/50'
-                        : 'bg-gray-900 border border-transparent'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className={`font-medium text-sm ${checked ? 'text-green-300' : 'text-white'}`}>
-                          {s.productName}
-                        </p>
-                        {s.unitBarcode ? (
-                          <p className="text-xs font-mono text-gray-400 mt-0.5">{s.unitBarcode}</p>
-                        ) : (
-                          <p className="text-xs text-gray-500 mt-0.5">수량: {s.quantity}개</p>
-                        )}
-                        {s.manufacturerSerial && (
-                          <p className="text-xs text-gray-600 font-mono mt-0.5">{s.manufacturerSerial}</p>
-                        )}
-                      </div>
-                      <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                        checked ? 'bg-green-500 border-green-500' : 'border-gray-600'
-                      }`}>
-                        {checked && <CheckCircle2 size={16} className="text-white" />}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })
-            )}
+          /* ── L2 사무실 배정: 시리얼을 하나씩 확인 ── */
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+            <p className="pb-1 text-sm break-keep text-soft">사무실에서 정한 시리얼입니다. 챙긴 것을 하나씩 눌러 주세요.</p>
+            {assignedSerials.length === 0 && <p className="py-16 text-center text-base text-soft">배정된 시리얼이 없습니다</p>}
+            {assignedSerials.map((s) => {
+              const checked = checkedSerials.has(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={checked}
+                  onClick={() => toggleChecked(s.id)}
+                  className={`flex w-full items-center gap-3 rounded-xl p-4 text-left transition-colors ${checked ? 'bg-emerald-900/60' : 'bg-surface active:bg-raised'}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium break-keep">{s.productName}</span>
+                    <span className="block text-sm break-all text-soft tabular-nums">{s.unitBarcode ?? `수량 ${s.quantity}개`}</span>
+                    {s.manufacturerSerial && <span className="block text-sm break-all text-soft">{s.manufacturerSerial}</span>}
+                  </span>
+                  <CheckMark on={checked} />
+                </button>
+              );
+            })}
           </div>
         ) : (
-          /* ── L0 / L1 물류: 바코드 스캔 모드 ── */
+          /* ── 그 외: 바코드 스캔 ── */
           <>
-            <div className="flex-none p-4 space-y-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <ScanBarcode size={18} className="text-gray-500 shrink-0" />
-                  <input
-                    ref={barcodeRef}
-                    type="text"
-                    placeholder="바코드 스캔 대기 중..."
-                    autoComplete="off"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleScan(barcodeRef.current?.value ?? '');
-                    }}
-                    className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-base text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              {scanStatus !== 'idle' && (
-                <div className={`rounded-xl px-4 py-3 text-sm font-medium transition-all ${
-                  scanStatus === 'success' ? 'bg-green-900/60 text-green-300' : 'bg-red-900/60 text-red-300'
-                }`}>
-                  {scanMessage}
-                </div>
-              )}
+            <div className="flex-none space-y-3 p-4 pb-3">
+              <BarcodeField inputRef={barcodeRef} onScan={handleScan} />
+              <ScanResult status={scanStatus} message={scanMessage} />
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-2">
-              <p className="text-xs text-gray-500 uppercase tracking-widest">
-                제품 목록 ({scanItems.filter((i) => i.scanned >= i.required).length}/{scanItems.length} 완료)
-              </p>
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
               {scanItems.map((item, idx) => {
-                const done = item.scanned >= item.required;
+                const complete = item.scanned >= item.required;
                 return (
-                  <div key={idx} className={`rounded-xl p-4 transition-colors ${
-                    done ? 'bg-green-900/30 border border-green-800/50' : 'bg-gray-900'
-                  }`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <div>
-                        <p className={`font-medium text-sm ${done ? 'text-green-300' : 'text-white'}`}>{item.productName}</p>
-                        <p className="text-xs text-gray-500 font-mono">{item.barcode}</p>
+                  <div key={idx} className={`rounded-xl p-4 transition-colors ${complete ? 'bg-emerald-900/60' : 'bg-surface'}`}>
+                    <div className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-base font-medium break-keep">{item.productName}</p>
+                        <p className="text-sm text-soft tabular-nums">{item.barcode}</p>
                       </div>
-                      {done && <CheckCircle2 size={20} className="text-green-400 shrink-0" />}
+                      {complete && <CheckCircle2 size={24} aria-label="완료" className="flex-shrink-0 text-emerald-300" />}
                     </div>
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-gray-400">필요: {item.required}개</p>
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => adjustScanned(idx, -1)} className="w-8 h-8 rounded-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 flex items-center justify-center">
-                          <Minus size={14} />
-                        </button>
-                        <input
-                          type="number" min={0} max={item.required} value={item.scanned}
-                          onChange={(e) => setScannedQty(idx, parseInt(e.target.value, 10) || 0)}
-                          className="w-16 bg-gray-800 border border-gray-700 rounded-lg px-2 py-1 text-center text-white text-base focus:outline-none focus:border-blue-500"
-                        />
-                        <button onClick={() => adjustScanned(idx, 1)} className="w-8 h-8 rounded-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 flex items-center justify-center">
-                          <Plus size={14} />
-                        </button>
-                        <span className="text-xs text-gray-500 w-6">/{item.required}</span>
-                      </div>
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                      <p className="text-base text-soft"><span className="text-xl font-semibold text-white tabular-nums">{item.required}</span>개 필요</p>
+                      <QtyStepper label={`${item.productName} 챙긴 수량`} value={item.scanned} min={0} max={item.required} onChange={(value) => setScannedQty(idx, value)} />
                     </div>
                   </div>
                 );
               })}
-            </div>
 
-            {/* 배정된 시리얼 참고 목록 (L1 물류 모드) */}
-            {assignedSerials.length > 0 && (
-              <div className="flex-none px-4 pb-4 space-y-2">
-                <p className="text-xs text-gray-500 uppercase tracking-widest">
-                  배정 시리얼 ({assignedSerials.length}건)
-                </p>
-                {assignedSerials.map((s) => (
-                  <div key={s.id} className="bg-gray-900 rounded-lg px-3 py-2 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-gray-400">{s.productName}</p>
-                      {s.unitBarcode ? (
-                        <p className="text-sm font-mono text-white">{s.unitBarcode}</p>
-                      ) : (
-                        <p className="text-sm text-gray-500">수량: {s.quantity}개</p>
-                      )}
+              {assignedSerials.length > 0 && (
+                <section className="pt-4">
+                  <h2 className="pb-1 text-sm font-medium text-soft">배정한 시리얼 {assignedSerials.length}개</h2>
+                  {assignedSerials.map((s) => (
+                    <div key={s.id} className="border-b border-line py-3">
+                      <p className="text-base break-all tabular-nums">{s.unitBarcode ?? `수량 ${s.quantity}개`}</p>
+                      <p className="text-sm break-keep text-soft">{s.productName}{s.manufacturerSerial && `, ${s.manufacturerSerial}`}</p>
                     </div>
-                    {s.manufacturerSerial && (
-                      <span className="text-xs text-gray-500 font-mono">{s.manufacturerSerial}</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </section>
+              )}
+            </div>
           </>
         )}
 
-        <div className="flex-none p-4 border-t border-gray-800 bg-gray-900">
+        <div className="flex-none border-t border-line bg-deep p-4">
           <button
             type="button"
             onClick={handlePackComplete}
             disabled={!allComplete || isPending}
-            className={`w-full h-14 rounded-xl text-lg font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 ${
-              allComplete ? 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white' : 'bg-gray-800 text-gray-500'
-            }`}
+            className="h-14 w-full rounded-xl bg-blue-600 text-lg font-semibold transition-colors active:bg-blue-700 disabled:bg-raised disabled:text-soft"
           >
-            <PackageCheck size={22} />
-            {isPending ? '처리 중...' : '집하 완료'}
+            {isPending ? '처리 중...' : allComplete || total === 0 ? '집하 완료' : `${total - done}개 더 확인해 주세요`}
           </button>
         </div>
 
-        {/* 시리얼 선택 팝업 (serial_source = logistics) */}
+        {/* 시리얼 고르기 (L1, L3) */}
         {serialPickerOpen && serialPickerProduct && (
-          <div className="fixed inset-0 z-50 bg-black/60 flex items-end justify-center">
-            <div className="bg-gray-900 w-full max-h-[70vh] rounded-t-2xl flex flex-col">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800">
-                <div>
-                  <p className="font-bold text-white text-sm">{serialPickerProduct.name}</p>
-                  <p className="text-xs text-gray-500">시리얼을 선택하세요</p>
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60">
+            <div role="dialog" aria-modal="true" aria-label="시리얼 고르기" className="flex max-h-[75dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-deep">
+              <div className="flex items-center justify-between gap-2 border-b border-line py-2 pr-2 pl-4">
+                <div className="min-w-0">
+                  <p className="text-sm text-soft">내보낼 시리얼을 고르세요</p>
+                  <p className="truncate text-lg font-semibold">{serialPickerProduct.name}</p>
                 </div>
-                <button
-                  onClick={() => { setSerialPickerOpen(false); barcodeRef.current?.focus(); }}
-                  className="text-gray-500 hover:text-white text-sm px-3 py-1"
-                >
-                  닫기
-                </button>
+                <button type="button" onClick={() => { setSerialPickerOpen(false); barcodeRef.current?.focus(); }} className="h-12 flex-shrink-0 rounded-lg px-4 text-base text-soft active:bg-raised">닫기</button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-2">
-                {loadingSerials ? (
-                  <p className="text-center text-gray-500 py-8">로딩 중...</p>
-                ) : availableSerialsList.length === 0 ? (
-                  <p className="text-center text-gray-500 py-8">가용 시리얼 없음</p>
-                ) : (
-                  availableSerialsList.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => handleSelectSerial(s)}
-                      disabled={isPending}
-                      className="w-full bg-gray-800 hover:bg-gray-700 active:bg-gray-600 rounded-xl px-4 py-3 text-left transition-colors disabled:opacity-50"
-                    >
-                      <p className="font-mono text-white text-sm">{s.unit_barcode}</p>
-                      <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
-                        <span>#{s.serial_number}</span>
-                        {s.manufacturer_serial && <span>{s.manufacturer_serial}</span>}
-                      </div>
-                    </button>
-                  ))
-                )}
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+                {loadingSerials && <p className="py-12 text-center text-base text-soft">불러오는 중...</p>}
+                {!loadingSerials && availableSerialsList.length === 0 && <p className="py-12 text-center text-base text-soft">재고에 남은 시리얼이 없습니다</p>}
+                {!loadingSerials && availableSerialsList.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleSelectSerial(s)}
+                    disabled={isPending}
+                    className="block min-h-16 w-full border-b border-line py-3 text-left active:bg-raised disabled:opacity-50"
+                  >
+                    <span className="block text-base font-medium break-all tabular-nums">{s.unit_barcode}</span>
+                    <span className="block text-sm text-soft">{s.serial_number}번{s.manufacturer_serial && `, ${s.manufacturer_serial}`}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
         )}
+        {confirmSheet}
       </div>
     );
   }
 
   // ── 목록 UI ──
   return (
-    <div className="p-4 space-y-4">
-      <p className="text-xs text-gray-500 uppercase tracking-widest">출고 지시 ({shippedOrders.length}건)</p>
-
-      {shippedOrders.length === 0 ? (
-        <div className="text-center py-16 text-gray-600">출고 지시 건이 없습니다</div>
-      ) : (
-        shippedOrders.map((order) => {
-          const itemCount = order.order_items.reduce((s, i) => s + i.quantity, 0);
-          const productCount = order.order_items.length;
-          const shipment = order.shipments?.[0];
-          return (
-            <button key={order.id} type="button" onClick={() => enterScanMode(order)}
-              className="w-full bg-gray-900 rounded-xl p-4 text-left hover:bg-gray-800 active:bg-gray-700 transition-colors">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-white">{order.companies?.name ?? '-'}</p>
-                  <p className="text-xs text-gray-500 font-mono mt-0.5">{order.order_number ?? order.id.slice(0, 8).toUpperCase()}</p>
-                </div>
-                <ChevronRight size={20} className="text-gray-600" />
-              </div>
-              <div className="flex items-center gap-3 mt-2 text-xs text-gray-400">
-                <span>제품 {productCount}종 / {itemCount}개</span>
-                <span>·</span>
-                <span>지시: {shipment ? dayjs(shipment.created_at).format('MM.DD HH:mm') : '-'}</span>
-                {shipment && (
-                  <>
-                    <span>·</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide ${
-                      levelChipColor(shipment.serial_level)
-                    }`}>
-                      {shipment.serial_level}
+    <div className="flex min-h-full flex-col">
+      <div className="mx-auto w-full max-w-2xl flex-1 space-y-8 p-4">
+        <section>
+          <h1 className="text-xl font-semibold">출고할 주문 <span className="text-soft tabular-nums">{shippedOrders.length}</span></h1>
+          {shippedOrders.length === 0 && <p className="py-12 text-center text-base text-soft">지금 출고할 주문이 없습니다</p>}
+          <div className="mt-3 space-y-2">
+            {shippedOrders.map((order) => {
+              const shipment = order.shipments?.[0];
+              const level = LEVEL_LABEL[shipment?.serial_level ?? ''];
+              return (
+                <button key={order.id} type="button" onClick={() => enterScanMode(order)} className="flex w-full items-center gap-3 rounded-xl bg-surface p-4 text-left transition-colors active:bg-raised">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-lg font-semibold break-keep">{order.companies?.name ?? '-'}</span>
+                    <span className="block text-sm text-soft tabular-nums">{orderLabel(order)}{shipment && `, ${dayjs(shipment.created_at).format('MM.DD HH:mm')} 지시`}</span>
+                    <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-base">
+                      {order.order_items.length}종 {order.order_items.reduce((s, i) => s + i.quantity, 0)}개
+                      {level && <span className="rounded-md bg-raised px-2 py-0.5 text-sm">{level}</span>}
                     </span>
-                  </>
-                )}
-              </div>
-            </button>
-          );
-        })
-      )}
+                  </span>
+                  <ChevronRight size={24} className="flex-shrink-0 text-soft" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-      {packedOrders.length > 0 && (
-        <>
-          <div className="flex items-center justify-between pt-4">
-            <p className="text-xs text-gray-500 uppercase tracking-widest">집하완료 — 출하 대기 ({packedOrders.length}건)</p>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={selectAllPacked} className="text-xs text-blue-400 hover:text-blue-300">
+        {packedOrders.length > 0 && (
+          <section>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xl font-semibold">출하 대기 <span className="text-soft tabular-nums">{packedOrders.length}</span></h2>
+              <button type="button" onClick={selectAllPacked} className="-mr-3 h-12 px-3 text-base font-medium text-sky-300 active:text-white">
                 {selectedPacked.size === packedOrders.length ? '전체 해제' : '전체 선택'}
               </button>
-              {selectedPacked.size > 0 && (
-                <button type="button" onClick={handleBatchComplete} disabled={isPending}
-                  className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-bold disabled:opacity-50">
-                  {isPending ? '처리 중...' : `${selectedPacked.size}건 출하완료`}
-                </button>
-              )}
             </div>
-          </div>
-          {packedOrders.map((order) => {
-            const itemSummary = order.order_items.slice(0, 2).map((i) => `${i.products?.name ?? '?'} ×${i.quantity}`).join(', ')
-              + (order.order_items.length > 2 ? ` 외 ${order.order_items.length - 2}건` : '');
-            const shipment = order.shipments?.[0];
-            const isSelected = selectedPacked.has(order.id);
-            return (
-              <button key={order.id} type="button" onClick={() => togglePackedSelection(order.id)}
-                className={`w-full rounded-xl p-4 text-left transition-colors ${
-                  isSelected ? 'bg-green-900/40 border border-green-700' : 'bg-blue-900/20 border border-blue-900/30 hover:bg-blue-900/30'
-                }`}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-blue-300 text-sm">{order.companies?.name ?? '-'}</p>
-                    <p className="text-xs text-gray-500 font-mono mt-0.5">{order.order_number ?? order.id.slice(0, 8).toUpperCase()}</p>
-                  </div>
-                  <div className={`w-5 h-5 rounded border-2 flex items-center justify-center ${
-                    isSelected ? 'bg-green-500 border-green-500' : 'border-gray-600'
-                  }`}>
-                    {isSelected && <CheckCircle2 size={14} className="text-white" />}
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 mt-1 text-xs text-gray-400">
-                  <span>{itemSummary}</span>
-                  <span>·</span>
-                  <span>집하: {shipment?.packed_at ? dayjs(shipment.packed_at).format('MM.DD HH:mm') : '-'}</span>
-                  {shipment && (
-                    <>
-                      <span>·</span>
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide ${
-                        levelChipColor(shipment.serial_level)
-                      }`}>
-                        {shipment.serial_level}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </>
-      )}
+            <p className="text-sm break-keep text-soft">집하를 마친 주문입니다. 내보낸 것을 골라 출하 완료를 눌러 주세요.</p>
+            <div className="mt-3 space-y-2">
+              {packedOrders.map((order) => {
+                const packedAt = order.shipments?.[0]?.packed_at;
+                const selected = selectedPacked.has(order.id);
+                return (
+                  <button
+                    key={order.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => togglePackedSelection(order.id)}
+                    className={`flex w-full items-center gap-3 rounded-xl p-4 text-left transition-colors ${selected ? 'bg-emerald-900/60' : 'bg-surface active:bg-raised'}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-base font-semibold break-keep">{order.companies?.name ?? '-'}</span>
+                      <span className="block text-sm break-keep text-soft">{itemSummary(order.order_items)}</span>
+                      <span className="block text-sm text-soft tabular-nums">{orderLabel(order)}{packedAt && `, ${dayjs(packedAt).format('MM.DD HH:mm')} 집하`}</span>
+                    </span>
+                    <CheckMark on={selected} />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-      {completedOrders.length > 0 && (
-        <>
-          <p className="text-xs text-gray-500 uppercase tracking-widest pt-4">최근 출하완료</p>
-          {completedOrders.map((order) => {
-            const itemSummary = order.order_items.slice(0, 2).map((i) => `${i.products?.name ?? '?'} ×${i.quantity}`).join(', ')
-              + (order.order_items.length > 2 ? ` 외 ${order.order_items.length - 2}건` : '');
-            const shipment = order.shipments?.[0];
-            return (
-              <div key={order.id} className="bg-gray-900/50 rounded-xl p-4 flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-gray-400 text-sm">{order.companies?.name ?? '-'}</p>
-                  <p className="text-xs text-gray-600 mt-0.5">{itemSummary}</p>
+        {completedOrders.length > 0 && (
+          <section>
+            <h2 className="text-base font-medium text-soft">최근 출하 완료</h2>
+            {completedOrders.map((order) => {
+              const completedAt = order.shipments?.[0]?.completed_at;
+              return (
+                <div key={order.id} className="flex items-center gap-3 border-b border-line py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base break-keep">{order.companies?.name ?? '-'}</p>
+                    <p className="text-sm break-keep text-soft">{itemSummary(order.order_items)}</p>
+                  </div>
+                  <span className="flex-shrink-0 text-sm text-soft tabular-nums">{completedAt ? dayjs(completedAt).format('MM.DD HH:mm') : '완료'}</span>
                 </div>
-                <div className="text-right flex items-center gap-1.5 text-green-500">
-                  <CheckCircle2 size={16} />
-                  <span className="text-xs">{shipment?.completed_at ? dayjs(shipment.completed_at).format('MM.DD HH:mm') : '완료'}</span>
-                </div>
-              </div>
-            );
-          })}
-        </>
+              );
+            })}
+          </section>
+        )}
+      </div>
+
+      {selectedPacked.size > 0 && (
+        <div className="sticky bottom-0 border-t border-line bg-deep p-4">
+          <button type="button" onClick={handleBatchComplete} disabled={isPending} className="mx-auto block h-14 w-full max-w-2xl rounded-xl bg-blue-600 text-lg font-semibold active:bg-blue-700 disabled:opacity-60">
+            {isPending ? '처리 중...' : `${selectedPacked.size}건 출하 완료`}
+          </button>
+        </div>
       )}
+      {confirmSheet}
     </div>
+  );
+}
+
+function CheckMark({ on }: { on: boolean }) {
+  return (
+    <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-emerald-400 bg-emerald-400 text-ink' : 'border-soft/60'}`}>
+      {on && <Check size={20} strokeWidth={3} />}
+    </span>
   );
 }

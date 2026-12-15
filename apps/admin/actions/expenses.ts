@@ -598,7 +598,7 @@ export interface MyExpenseFlowItem {
 }
 
 export async function getMyExpenseFlow(): Promise<MyExpenseFlowItem[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewInbox')).previewExpenseFlow();
   try {
     const supabase = await createClient();
     const me = await getCurrentUser();

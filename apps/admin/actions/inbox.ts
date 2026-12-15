@@ -32,6 +32,7 @@ export interface MyDayBriefing {
 }
 
 export async function getMyDayBriefing(): Promise<MyDayBriefing | null> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewInbox')).previewMyDay();
   const me = await getCurrentUser();
   if (!me) return null;
 

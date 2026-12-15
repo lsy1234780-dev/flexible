@@ -16,6 +16,7 @@ export interface UrgentItem {
 }
 
 export async function getUrgentItems(): Promise<UrgentItem[]> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewInbox')).previewUrgentItems();
   const supabase = await createClient();
   const ws = await getCurrentWorkspaceId();
   const { data: claimsData } = await supabase.auth.getClaims();

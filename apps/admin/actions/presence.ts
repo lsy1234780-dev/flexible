@@ -139,7 +139,7 @@ export interface TeamSnapshot {
 const EMPTY_SNAPSHOT: TeamSnapshot = { onLeave: [], away: [], upcoming: [], pending: [] };
 
 export async function getTeamSnapshot(): Promise<TeamSnapshot> {
-  if (process.env.PREVIEW_MODE === 'true') return EMPTY_SNAPSHOT;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewInbox')).previewTeamSnapshot();
   try {
     const supabase = await createClient();
     const enabled = await getEnabledModules();

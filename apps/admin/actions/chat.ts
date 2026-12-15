@@ -155,7 +155,7 @@ export interface MyMention {
 }
 
 export async function getMyMentions(limit = 20): Promise<MyMention[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewInbox')).previewMentions();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('get_my_mentions', { p_limit: limit });
   if (error) throw new Error(error.message);
@@ -407,7 +407,7 @@ export interface RecordActivity {
 }
 
 export async function getRecordActivity(limit = 20): Promise<RecordActivity[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewInbox')).previewRecordActivity();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('get_record_activity', { p_limit: limit });
   if (error) throw new Error(error.message);

@@ -7,7 +7,7 @@ import {
   PanelLeftClose, PanelLeftOpen, LogOut, Search,
 } from 'lucide-react';
 import InventoryFinderModal from '@/components/InventoryFinderModal';
-import { useMemo, useState, useTransition } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { cn } from '@/lib/utils';
 import { signOut } from '@/actions/auth';
 import { canAccessMenu } from '@/lib/roles';
@@ -38,6 +38,8 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
   const [isPending, startTransition] = useTransition();
   const [finderOpen, setFinderOpen] = useState(false);
   const openGlobalSearch = useGlobalSearch((s) => s.setOpen);
+  const navRef = useRef<HTMLElement>(null);
+  const tabRef = useRef<HTMLSpanElement>(null);
 
   function handleSignOut() {
     if (!confirm('로그아웃하시겠습니까?')) return;
@@ -69,6 +71,39 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
     return group.items.some((item) => isActive(item.href, item.exact));
   }
 
+  // 흰 탭은 하나뿐이므로, 여러 메뉴가 걸리면(/expenses, /expenses/finance) 가장 구체적인 경로만 활성으로 본다
+  const activeItem = navGroups
+    .flatMap((group) => group.items)
+    .filter((item) => isActive(item.href, item.exact))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const settingsActive = isActive('/settings');
+  const currentLabel = settingsActive ? '설정' : activeItem?.label;
+
+  // 활성 메뉴 위치로 흰 탭을 이동 — 그룹 접기·사이드바 접기로 높이가 바뀌어도 따라간다
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const tab = tabRef.current;
+    if (!nav || !tab) return;
+
+    function moveTab() {
+      const link = nav!.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!link) {
+        tab!.style.opacity = '0';
+        delete nav!.dataset.tab;
+        return;
+      }
+      tab!.style.opacity = '1';
+      tab!.style.height = `${link.offsetHeight}px`;
+      tab!.style.transform = `translateY(${link.offsetTop}px)`;
+      nav!.dataset.tab = 'ready';
+    }
+
+    moveTab();
+    const observer = new ResizeObserver(moveTab);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [activeItem?.href, sidebarCollapsed, navGroups]);
+
   function toggleGroup(label: string) {
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }));
   }
@@ -76,9 +111,9 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
   const positionLabel = positionLabels[role.position] ?? role.position;
   const departmentLabel = departmentLabels[role.department] ?? role.department;
 
-  // 접힌 상태에서 tooltip을 감싸주는 헬퍼
-  function withTooltip(content: React.ReactNode, label: string) {
-    if (!sidebarCollapsed) return content;
+  // 접힌 상태에서 tooltip을 감싸주는 헬퍼 (mini = 데스크톱 사이드바가 접힌 상태)
+  function withTooltip(content: React.ReactNode, label: string, mini: boolean) {
+    if (!mini) return content;
     return (
       <Tooltip>
         <TooltipTrigger asChild>{content}</TooltipTrigger>
@@ -87,181 +122,197 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
     );
   }
 
-  // 렌더 중 컴포넌트 생성 방지(react-hooks/static-components) — JSX 헬퍼 함수로 호출
-  const renderNavLinks = () => (
-    <nav className="flex flex-col gap-0.5 p-3">
-      {navGroups.map((group) => {
-        const groupActive = isGroupActive(group);
-        const isCollapsed = collapsed[group.label] && !groupActive;
+  function itemClass(mini: boolean, desktop: boolean) {
+    return cn(
+      'relative z-[1] flex items-center gap-3 text-sm font-medium whitespace-nowrap transition-colors duration-200',
+      'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-300',
+      mini && 'h-10 w-10 justify-center rounded-full',
+      !mini && desktop && 'h-9 w-full rounded-l-full px-3 text-left',
+      !mini && !desktop && 'h-11 w-full rounded-xl px-3 text-left',
+    );
+  }
+  const idleClass = 'text-blue-50/90 hover:bg-white/10 hover:text-white';
 
-        return (
-          <div key={group.label} className="mb-1">
-            {!sidebarCollapsed && (
-              <button
-                onClick={() => toggleGroup(group.label)}
-                className={cn(
-                  'flex w-full items-center justify-between rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors whitespace-nowrap',
-                  groupActive ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600',
-                )}
-              >
-                {group.label}
-                <ChevronDown
-                  size={14}
+  // 렌더 중 컴포넌트 생성 방지(react-hooks/static-components) — JSX 헬퍼 함수로 호출
+  const renderNavLinks = (desktop: boolean) => {
+    const mini = desktop && sidebarCollapsed;
+    return (
+      <nav
+        ref={desktop ? navRef : undefined}
+        className={cn('sidebar-nav relative flex flex-col', !desktop && 'p-3', desktop && 'pb-4')}
+      >
+        {desktop && <span ref={tabRef} aria-hidden className={cn('sidebar-tab', mini && 'sidebar-tab-mini')} />}
+        {navGroups.map((group) => {
+          const groupActive = isGroupActive(group);
+          const isCollapsed = collapsed[group.label] && !groupActive;
+
+          return (
+            <div key={group.label} className={mini ? 'mb-0.5' : 'mb-1.5'}>
+              {!mini && (
+                <button
+                  onClick={() => toggleGroup(group.label)}
                   className={cn(
-                    'transition-transform',
-                    isCollapsed && '-rotate-90',
+                    'flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap',
+                    groupActive ? 'text-white' : 'text-blue-200/80 hover:text-white',
                   )}
-                />
-              </button>
-            )}
-            {!isCollapsed && (
-              <div className="flex flex-col gap-0.5 mt-0.5">
-                {group.label === '물류관리' && withTooltip(
-                  <button
-                    onClick={() => { setFinderOpen(true); setOpen(false); }}
+                >
+                  {group.label}
+                  <ChevronDown
+                    size={14}
                     className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap w-full text-left',
-                      'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
-                      sidebarCollapsed && 'justify-center',
+                      'transition-transform',
+                      isCollapsed && '-rotate-90',
                     )}
-                  >
-                    <Search size={18} />
-                    {!sidebarCollapsed && '재고 위치 찾기'}
-                  </button>,
-                  '재고 위치 찾기',
-                )}
-                {group.items.map(({ href, label, icon: Icon, exact, external }) => {
-                  if (external) {
+                  />
+                </button>
+              )}
+              {!isCollapsed && (
+                <div className="flex flex-col gap-0.5">
+                  {group.label === '물류관리' && withTooltip(
+                    <button
+                      onClick={() => { setFinderOpen(true); setOpen(false); }}
+                      className={cn(itemClass(mini, desktop), idleClass)}
+                    >
+                      <Search size={18} />
+                      {!mini && '재고 위치 찾기'}
+                    </button>,
+                    '재고 위치 찾기',
+                    mini,
+                  )}
+                  {group.items.map(({ href, label, icon: Icon, external }) => {
+                    if (external) {
+                      return (
+                        <div key={href}>
+                          {withTooltip(
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setOpen(false)}
+                              className={cn(itemClass(mini, desktop), 'text-sky-300 hover:bg-white/10')}
+                            >
+                              <Icon size={18} />
+                              {!mini && label}
+                            </a>,
+                            label,
+                            mini,
+                          )}
+                        </div>
+                      );
+                    }
+                    const active = activeItem?.href === href;
                     return (
                       <div key={href}>
                         {withTooltip(
-                          <a
+                          <Link
                             href={href}
-                            target="_blank"
-                            rel="noreferrer"
                             onClick={() => setOpen(false)}
+                            aria-current={active ? 'page' : undefined}
                             className={cn(
-                              'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 transition-colors whitespace-nowrap',
-                              sidebarCollapsed && 'justify-center',
+                              itemClass(mini, desktop),
+                              active ? 'sidebar-active font-semibold text-sidebar' : idleClass,
                             )}
                           >
                             <Icon size={18} />
-                            {!sidebarCollapsed && label}
-                          </a>,
+                            {!mini && label}
+                          </Link>,
                           label,
+                          mini,
                         )}
                       </div>
                     );
-                  }
-                  return (
-                    <div key={href}>
-                      {withTooltip(
-                        <Link
-                          href={href}
-                          onClick={() => setOpen(false)}
-                          className={cn(
-                            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap',
-                            isActive(href, exact)
-                              ? 'bg-gray-900 text-white'
-                              : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
-                            sidebarCollapsed && 'justify-center',
-                          )}
-                        >
-                          <Icon size={18} />
-                          {!sidebarCollapsed && label}
-                        </Link>,
-                        label,
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </nav>
-  );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+    );
+  };
 
-  const renderBottomNav = () => (
-    <div className="border-t">
-      <div className="p-3 space-y-0.5">
+  const renderBottomNav = (desktop: boolean) => {
+    const mini = desktop && sidebarCollapsed;
+    return (
+      <div className={cn('flex flex-col gap-2 border-t border-white/10 pt-2', !desktop && 'p-3', mini && 'items-center')}>
         {withTooltip(
           <Link
             href="/settings"
             onClick={() => setOpen(false)}
+            aria-current={settingsActive ? 'page' : undefined}
             className={cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap',
-              isActive('/settings')
-                ? 'bg-gray-900 text-white'
-                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
-              sidebarCollapsed && 'justify-center',
+              itemClass(mini, desktop),
+              settingsActive ? 'bg-white font-semibold text-sidebar' : idleClass,
             )}
           >
             <Settings size={18} />
-            {!sidebarCollapsed && '설정'}
+            {!mini && '설정'}
           </Link>,
           '설정',
+          mini,
         )}
-      </div>
-      {!sidebarCollapsed && (
-        <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-900 truncate">{userName}</p>
-            <p className="text-xs text-gray-500 truncate">
-              {positionLabel} / {departmentLabel}
-            </p>
+        {!mini && (
+          <div className={cn('flex items-center gap-2.5 rounded-2xl bg-white/10 p-2', desktop && 'mr-2.5')}>
+            <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-sky-400 text-sm font-bold text-sidebar">
+              {userName.charAt(0)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-white">{userName}</p>
+              <p className="truncate text-xs text-blue-200/80">
+                {positionLabel} / {departmentLabel}
+              </p>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={handleSignOut}
+                  disabled={isPending}
+                  aria-label="로그아웃"
+                  className="flex-shrink-0 rounded-lg p-1.5 text-blue-200 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <LogOut size={16} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>로그아웃</TooltipContent>
+            </Tooltip>
           </div>
+        )}
+        {mini && (
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 onClick={handleSignOut}
                 disabled={isPending}
-                className="flex-shrink-0 p-1.5 text-gray-400 hover:text-gray-600 transition-colors rounded-md hover:bg-gray-200"
+                aria-label="로그아웃"
+                className="grid h-10 w-10 place-items-center rounded-full bg-sky-400 text-sm font-bold text-sidebar transition-opacity hover:opacity-90"
               >
-                <LogOut size={16} />
+                {userName.charAt(0)}
               </button>
             </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>로그아웃</TooltipContent>
+            <TooltipContent side="right" sideOffset={8}>
+              {userName} · {positionLabel} / {departmentLabel} · 클릭하여 로그아웃
+            </TooltipContent>
           </Tooltip>
-        </div>
-      )}
-      {sidebarCollapsed && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              onClick={handleSignOut}
-              disabled={isPending}
-              className="w-full px-2 py-3 border-t bg-gray-50 flex justify-center cursor-pointer hover:bg-gray-100 transition-colors"
-            >
-              <div className="w-7 h-7 rounded-full bg-gray-300 flex items-center justify-center text-xs font-medium text-gray-700">
-                {userName.charAt(0)}
-              </div>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={8}>
-            {userName} · {positionLabel} / {departmentLabel} · 클릭하여 로그아웃
-          </TooltipContent>
-        </Tooltip>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
       {/* 모바일 상단바 */}
-      <div className="fixed top-0 left-0 right-0 z-40 flex h-14 items-center justify-between border-b bg-white px-4 md:hidden">
-        <span className="flex items-center gap-1.5 font-bold text-gray-900">
-          <span className="grid h-6 w-6 place-items-center rounded-md bg-gradient-to-br from-blue-600 to-violet-500">
-            <Blocks className="h-3.5 w-3.5 text-white" />
+      <div className="fixed top-0 left-0 right-0 z-40 flex h-14 items-center justify-between bg-sidebar px-4 text-white md:hidden">
+        <span className="flex items-center gap-2 font-bold">
+          <span className="grid h-7 w-7 place-items-center rounded-full border border-white/25 bg-white/15">
+            <Blocks className="h-3.5 w-3.5" />
           </span>
           Flexible
         </span>
-        <div className="flex items-center gap-1">
-          <button onClick={() => openGlobalSearch(true)} className="p-1 text-gray-600">
+        <div className="-mr-2 flex items-center">
+          <button onClick={() => openGlobalSearch(true)} aria-label="검색" className="grid h-11 w-11 place-items-center">
             <Search size={20} />
           </button>
-          <button onClick={() => setOpen(!open)} className="p-1 text-gray-600">
+          <button onClick={() => setOpen(!open)} aria-label={open ? '메뉴 닫기' : '메뉴 열기'} className="grid h-11 w-11 place-items-center">
             {open ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
@@ -274,65 +325,93 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
           onClick={() => setOpen(false)}
         >
           <div
-            className="absolute left-0 top-14 bottom-0 w-56 bg-white shadow-lg flex flex-col"
+            className="sidebar-surface absolute left-0 top-14 bottom-0 flex w-64 flex-col shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex-1 overflow-y-auto">{renderNavLinks()}</div>
-            {renderBottomNav()}
+            <div className="flex-1 overflow-y-auto">{renderNavLinks(false)}</div>
+            {renderBottomNav(false)}
           </div>
         </div>
       )}
 
       {/* 데스크톱 사이드바 */}
       <aside className={cn(
-        'hidden md:flex md:flex-col border-r bg-white transition-all duration-200 overflow-hidden',
-        sidebarCollapsed ? 'md:w-16' : 'md:w-52',
+        'sidebar-surface my-3 ml-3 hidden flex-shrink-0 overflow-hidden rounded-[28px] shadow-xl shadow-sidebar/20 transition-[width] duration-300 ease-out md:flex',
+        sidebarCollapsed ? 'md:w-16' : 'md:w-64',
       )}>
-        <div className="flex h-14 items-center justify-between px-4 border-b">
-          {!sidebarCollapsed && (
-            <span className="flex items-center gap-1.5 font-bold text-gray-900">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-blue-600 to-violet-500">
-                <Blocks className="h-4 w-4 text-white" />
-              </span>
-              Flexible
-            </span>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            </TooltipContent>
-          </Tooltip>
-        </div>
-        <div className="p-3 pb-0">
-          {withTooltip(
+        <div className={cn('flex min-w-0 flex-1 flex-col py-3', sidebarCollapsed ? 'items-center' : 'pl-2.5')}>
+          <div className={cn('flex items-center gap-2.5 pb-3', !sidebarCollapsed && 'pl-1')}>
+            {sidebarCollapsed ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => setSidebarCollapsed(false)}
+                    aria-label="사이드바 펼치기"
+                    className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-white/15 text-white transition-colors hover:bg-white/25"
+                  >
+                    <PanelLeftOpen size={18} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={8}>사이드바 펼치기</TooltipContent>
+              </Tooltip>
+            ) : (
+              <>
+                <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-white/25 bg-white/15 text-white">
+                  <Blocks className="h-[18px] w-[18px]" />
+                </span>
+                <span className="text-lg font-bold tracking-tight text-white">Flexible</span>
+              </>
+            )}
+          </div>
+          {sidebarCollapsed && withTooltip(
             <button
               onClick={() => openGlobalSearch(true)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2 text-sm text-gray-400 transition-colors hover:bg-gray-100',
-                sidebarCollapsed && 'justify-center',
-              )}
+              aria-label="검색"
+              className={cn(itemClass(true, true), idleClass, 'mb-1')}
             >
-              <Search size={16} className="flex-shrink-0" />
-              {!sidebarCollapsed && (
-                <>
-                  <span className="flex-1 text-left">검색</span>
-                  <kbd className="flex-shrink-0 rounded border bg-white px-1.5 py-0.5 text-[10px] text-gray-400">⌘K</kbd>
-                </>
-              )}
+              <Search size={18} />
             </button>,
             '검색 (⌘K)',
+            true,
           )}
+          <div className={cn('no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto', !sidebarCollapsed && 'w-full')}>
+            {renderNavLinks(true)}
+          </div>
+          {renderBottomNav(true)}
         </div>
-        <div className="flex-1 overflow-y-auto">{renderNavLinks()}</div>
-        {renderBottomNav()}
+
+        {/* 흰 레일 — 활성 탭이 이어지는 면. 검색·접기(기존 기능)와 현재 메뉴 이름 */}
+        {!sidebarCollapsed && (
+          <div className="flex w-12 flex-shrink-0 flex-col items-center gap-2 bg-white py-3.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => openGlobalSearch(true)}
+                  aria-label="검색"
+                  className="grid h-9 w-9 place-items-center rounded-xl bg-blue-600 text-white transition-colors hover:bg-blue-700"
+                >
+                  <Search size={17} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>검색 (⌘K)</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => setSidebarCollapsed(true)}
+                  aria-label="사이드바 접기"
+                  className="grid h-9 w-9 place-items-center rounded-xl bg-gray-100 text-gray-600 transition-colors hover:bg-gray-200 hover:text-gray-900"
+                >
+                  <PanelLeftClose size={17} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>사이드바 접기</TooltipContent>
+            </Tooltip>
+            {currentLabel && (
+              <span aria-hidden className="mt-auto text-xs text-gray-400 [writing-mode:vertical-rl]">{currentLabel}</span>
+            )}
+          </div>
+        )}
       </aside>
 
       {/* 모바일 top padding 확보 */}

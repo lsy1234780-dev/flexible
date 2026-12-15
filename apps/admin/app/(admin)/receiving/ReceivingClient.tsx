@@ -13,6 +13,7 @@ import {
 } from '@/actions/receiving';
 import dayjs from 'dayjs';
 import ReceivingConfirmPanel from './ReceivingConfirmPanel';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 // ── 타입 ──
 
@@ -116,13 +117,13 @@ export default function ReceivingClient({ orders, products, stagingItems }: Prop
     });
   }
 
-  function handleDelete(id: string, status: string) {
+  async function handleDelete(id: string, status: string) {
     const msg = status === 'completed'
       ? '확정된 지시서를 취소하시겠습니까?\n시리얼이 삭제되고 재고가 복원됩니다.'
       : status === 'in_progress' || status === 'awaiting_confirmation'
         ? '이 입고지시서를 취소하시겠습니까?'
         : '이 입고지시서를 삭제하시겠습니까?';
-    if (!confirm(msg)) return;
+    if (!await confirmDialog(msg)) return;
     startTransition(async () => {
       const result = await deleteReceivingOrder(id);
       if (result.error) toast.error(result.error);
@@ -144,8 +145,8 @@ export default function ReceivingClient({ orders, products, stagingItems }: Prop
   // 매칭용: 스테이징 항목을 입고지시서 항목에 수동 매칭
   const [matchingStaging, setMatchingStaging] = useState<StagingItem | null>(null);
 
-  function handleMatch(stagingId: string, receivingItemId: string) {
-    if (!confirm('이 스테이징 항목을 선택한 입고지시서 항목에 매칭하시겠습니까?')) return;
+  async function handleMatch(stagingId: string, receivingItemId: string) {
+    if (!await confirmDialog('이 스테이징 항목을 선택한 입고지시서 항목에 매칭하시겠습니까?')) return;
     startTransition(async () => {
       const result = await matchStagingToReceivingItem(stagingId, receivingItemId);
       if (result.error) toast.error(result.error);
@@ -157,8 +158,8 @@ export default function ReceivingClient({ orders, products, stagingItems }: Prop
     });
   }
 
-  function handleAutoMatch() {
-    if (!confirm('미매칭 스테이징을 자동으로 입고지시서에 매칭합니다.\n같은 제품의 미완료 항목에 오래된 순으로 배정됩니다.')) return;
+  async function handleAutoMatch() {
+    if (!await confirmDialog('미매칭 스테이징을 자동으로 입고지시서에 매칭합니다.\n같은 제품의 미완료 항목에 오래된 순으로 배정됩니다.')) return;
     startTransition(async () => {
       const result = await autoMatchStaging();
       if (result.error) toast.error(result.error);

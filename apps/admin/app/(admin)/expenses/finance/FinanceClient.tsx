@@ -26,6 +26,8 @@ import {
   type FinanceData, type ExpenseCategory, type ExpenseClaim, type ExpenseManagerRow,
 } from '@/actions/expenses';
 import type { WorkspaceMember } from '@/actions/chat';
+import { confirmDialog } from '@/lib/confirmDialog';
+import { TabBar } from '@/components/ui/tab-bar';
 
 const CONFIRM_LABEL: Record<ExpenseClaim['confirm_status'], { label: string; cls: string }> = {
   none: { label: '-', cls: 'text-gray-400' },
@@ -132,8 +134,8 @@ export default function FinanceClient({ finance, categories, managers, members }
     });
   }
 
-  function rollback(c: ExpenseClaim) {
-    if (!confirm(`「${c.title}」 지급 처리를 취소하고 지급 대기로 되돌리시겠습니까?`)) return;
+  async function rollback(c: ExpenseClaim) {
+    if (!await confirmDialog(`「${c.title}」 지급 처리를 취소하고 지급 대기로 되돌리시겠습니까?`)) return;
     startTransition(async () => {
       const res = await rollbackPayment(c.id);
       if (res?.error) { toast.error(res.error); return; }
@@ -164,8 +166,8 @@ export default function FinanceClient({ finance, categories, managers, members }
     });
   }
 
-  function removeManager(m: ExpenseManagerRow) {
-    if (!confirm(`${m.name} 님의 재무 담당 권한을 회수하시겠습니까?`)) return;
+  async function removeManager(m: ExpenseManagerRow) {
+    if (!await confirmDialog(`${m.name} 님의 재무 담당 권한을 회수하시겠습니까?`)) return;
     startTransition(async () => {
       const res = await revokeExpenseManager(m.user_id);
       if (res?.error) { toast.error(res.error); return; }
@@ -217,28 +219,7 @@ export default function FinanceClient({ finance, categories, managers, members }
       </div>
 
       {/* 탭 */}
-      <div className="flex gap-1 overflow-x-auto border-b">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={cn(
-              'flex items-center gap-1 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-              tab === t.key ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600',
-            )}
-          >
-            {t.label}
-            {t.count != null && t.count > 0 && (
-              <span className={cn(
-                'rounded-full px-1.5 text-[11px] font-semibold',
-                t.key === 'disputed' ? 'bg-rose-100 text-rose-700' : 'bg-gray-100 text-gray-600',
-              )}>
-                {t.count}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <TabBar label="정산" value={tab} onChange={setTab} tabs={TABS} urgentKey="disputed" />
 
       {/* ── 지급 대기 ── */}
       {tab === 'toPay' && (

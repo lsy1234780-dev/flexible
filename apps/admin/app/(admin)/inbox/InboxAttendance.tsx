@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { clockIn, clockOut, type AttendancePolicy, type AttendanceRecord, type WeeklySummary } from '@/actions/attendance';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 const WORK_TYPE_LABEL: Record<string, string> = { office: '사무실', remote: '재택', field: '외근' };
 const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -45,8 +46,8 @@ export default function InboxAttendance({ data }: { data: InboxAttendanceData })
     });
   }
 
-  function handleClockOut() {
-    if (!confirm('퇴근 처리하시겠습니까? (필요하면 재출근할 수 있습니다)')) return;
+  async function handleClockOut() {
+    if (!await confirmDialog('퇴근 처리하시겠습니까? (필요하면 재출근할 수 있습니다)')) return;
     startTransition(async () => {
       const res = await clockOut();
       if (res?.error) { toast.error(res.error); return; }

@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { createReceivingOrder, deleteReceivingOrder } from '@/actions/receiving';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
+import { Segmented } from '@/components/ui/segmented';
 
 interface ReceivingItem {
   id: string;
@@ -133,12 +135,12 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
   }
 
   // 삭제/취소 — 확정 완료건은 재고까지 복원되므로 상태에 맞춰 경고 문구를 다르게 보여준다.
-  function handleDelete(order: ReceivingOrder) {
+  async function handleDelete(order: ReceivingOrder) {
     const isConfirmed = order.status === 'completed';
     const msg = isConfirmed
       ? `"${order.title ?? '입고지시서'}"를 취소하면 반영된 재고와 시리얼이 복원됩니다. 계속하시겠습니까?`
       : `"${order.title ?? '입고지시서'}"를 삭제하시겠습니까?`;
-    if (!confirm(msg)) return;
+    if (!await confirmDialog(msg)) return;
     startTransition(async () => {
       const result = await deleteReceivingOrder(order.id);
       if (result.error) toast.error(result.error);
@@ -267,8 +269,8 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
       )}
 
       {/* 검색 및 필터 */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1 min-w-0">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 sm:flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <Input
             value={search}
@@ -277,19 +279,12 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
             className="h-9 pl-9"
           />
         </div>
-        <div className="flex rounded-md border overflow-hidden shrink-0">
-          {([['all', '전체'], ['pending', '대기'], ['in_progress', '진행'], ['awaiting_confirmation', '확인'], ['completed', '완료'], ['cancelled', '취소']] as const).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setStatusFilter(key)}
-              className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                statusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="입고 상태"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[['all', '전체'], ['pending', '대기'], ['in_progress', '진행'], ['awaiting_confirmation', '확인'], ['completed', '완료'], ['cancelled', '취소']]}
+        />
       </div>
 
       {/* 카드 목록 */}

@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { ArrowLeft, Send, Pencil, Check, X } from 'lucide-react';
+import { Send, Pencil, Check, X } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import ShareToChat from '@/components/ShareToChat';
 import RecordThread from '@/components/RecordThread';
 import type { Company, CrmLog } from '@/types/database';
 import dayjs from 'dayjs';
+import DetailHeader from '@/components/DetailHeader';
 
 interface ProductRow {
   product: { id: string; name: string; barcode: string; base_price: number; base_stock: number };
@@ -429,42 +430,38 @@ export default function CompanyDetailClient({ company, companyProducts, crmLogs,
   return (
     <div className="space-y-6">
       {/* 헤더 */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.push('/companies')}>
-            <ArrowLeft size={18} />
-          </Button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-bold truncate">{company.name}</h1>
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border shrink-0 ${statusColor[company.status]}`}>
-                {statusLabel[company.status]}
-              </span>
-            </div>
-            <p className="text-xs text-gray-400 mt-0.5">
-              등록일 {dayjs(company.created_at).format('YYYY-MM-DD')}
-              {company.country && <span className="ml-2">· {company.country}</span>}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 pl-10 sm:pl-0 sm:ml-auto shrink-0">
-          <ShareToChat entityType="company" entityId={company.id} label={company.name} />
-          <Select
-            value={company.status}
-            onValueChange={(v) => handleStatusChange(v as Company['status'])}
-            disabled={isPending}
-          >
-            <SelectTrigger className="w-28 h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="pending">승인대기</SelectItem>
-              <SelectItem value="active">활성</SelectItem>
-              <SelectItem value="suspended">정지</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <DetailHeader
+        backHref="/companies"
+        backLabel="거래처 관리"
+        title={company.name}
+        badges={
+          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${statusColor[company.status]}`}>
+            {statusLabel[company.status]}
+          </span>
+        }
+        meta={
+          <>
+            등록일 {dayjs(company.created_at).format('YYYY-MM-DD')}
+            {company.country && <span className="ml-3">{company.country}</span>}
+          </>
+        }
+      >
+        <ShareToChat entityType="company" entityId={company.id} label={company.name} />
+        <Select
+          value={company.status}
+          onValueChange={(v) => handleStatusChange(v as Company['status'])}
+          disabled={isPending}
+        >
+          <SelectTrigger className="w-28 h-8 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="pending">승인대기</SelectItem>
+            <SelectItem value="active">활성</SelectItem>
+            <SelectItem value="suspended">정지</SelectItem>
+          </SelectContent>
+        </Select>
+      </DetailHeader>
 
       {/* 업체 정보 + 담당자 — 2컬럼 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

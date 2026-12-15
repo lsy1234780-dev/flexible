@@ -14,6 +14,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/
 import { updateDeal, moveDealStage, deleteDeal } from '@/actions/deals';
 import { getTimeline, addActivity, toggleActivityDone } from '@/actions/crm';
 import type { DealCard } from './page';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Stage { id: string; name: string; kind: string; color: string | null }
 interface TimelineItem {
@@ -113,8 +114,8 @@ export default function DealSheet({ deal, stages, onClose }: Props) {
     });
   }
 
-  function handleDelete() {
-    if (!confirm(`'${deal.title}' 딜을 삭제하시겠습니까?\n관련 활동도 함께 삭제됩니다.`)) return;
+  async function handleDelete() {
+    if (!await confirmDialog(`'${deal.title}' 딜을 삭제하시겠습니까?\n관련 활동도 함께 삭제됩니다.`)) return;
     startTransition(async () => {
       const result = await deleteDeal(deal.id);
       if (result?.error) { toast.error(result.error); return; }

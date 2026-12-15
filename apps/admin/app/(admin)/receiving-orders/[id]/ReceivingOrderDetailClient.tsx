@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Trash2, CheckCircle2, AlertTriangle, Clock, PackageCheck,
+  Trash2, CheckCircle2, AlertTriangle, PackageCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +14,8 @@ import RecordThread from '@/components/RecordThread';
 import ShareToChat from '@/components/ShareToChat';
 import ReceivingConfirmPanel from '../../receiving/ReceivingConfirmPanel';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 interface ReceivingItem {
   id: string;
@@ -80,7 +82,7 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
     }
   }
 
-  function handleReceive() {
+  async function handleReceive() {
     if (checked.size === 0) { toast.error('입고할 품목을 선택하세요'); return; }
     const items = [...checked].map((id) => {
       const item = order.receiving_items.find((i) => i.id === id)!;
@@ -90,7 +92,7 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
     const summary = items.length === 1
       ? `${order.receiving_items.find((i) => i.id === items[0].receivingItemId)?.products?.name} ${items[0].quantity}개`
       : `${items.length}개 품목`;
-    if (!confirm(`${summary} 입고 처리하시겠습니까?`)) return;
+    if (!await confirmDialog(`${summary} 입고 처리하시겠습니까?`)) return;
     startTransition(async () => {
       const result = await receiveItems(order.id, items);
       if (result.error) toast.error(result.error);
@@ -102,13 +104,13 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
     });
   }
 
-  function handleDelete() {
+  async function handleDelete() {
     const msg = order.status === 'completed'
       ? '확정된 지시서를 취소하시겠습니까?\n시리얼이 삭제되고 재고가 복원됩니다.'
       : order.status === 'in_progress' || order.status === 'awaiting_confirmation'
         ? '이 입고지시서를 취소하시겠습니까?'
         : '이 입고지시서를 삭제하시겠습니까?';
-    if (!confirm(msg)) return;
+    if (!await confirmDialog(msg)) return;
     startTransition(async () => {
       const result = await deleteReceivingOrder(order.id);
       if (result.error) toast.error(result.error);
@@ -123,47 +125,35 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
   return (
     <div className="space-y-6">
       {/* 헤더 */}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={() => router.push('/receiving-orders')}>
-          <ArrowLeft size={16} />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">
-              {order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'}
-            </h1>
-            <Badge variant={cfg.variant} className="shrink-0">{cfg.label}</Badge>
-          </div>
-          <p className="text-xs sm:text-sm text-gray-500 truncate flex items-center gap-1">
-            <Clock size={12} />
-            {dayjs(order.created_at).format('YYYY.MM.DD HH:mm')}
-            {order.completed_at && ` → ${dayjs(order.completed_at).format('MM.DD HH:mm')} 완료`}
-          </p>
-        </div>
-        <div className="flex gap-1.5 shrink-0">
-          <ShareToChat
-            entityType="receiving"
-            entityId={order.id}
-            label={order.title ?? `${dayjs(order.created_at).format('MM.DD')} 입고`}
-          />
-          {order.status === 'awaiting_confirmation' && (
-            <Button size="sm" onClick={() => setConfirmOrderId(order.id)}>
-              확정
-            </Button>
-          )}
-          {['pending', 'in_progress', 'awaiting_confirmation'].includes(order.status) && (
-            <Button variant="destructive" size="icon" className="h-8 w-8 sm:hidden" onClick={handleDelete} disabled={isPending}>
-              <Trash2 size={14} />
-            </Button>
-          )}
-          {['pending', 'in_progress', 'awaiting_confirmation'].includes(order.status) && (
-            <Button variant="destructive" size="sm" className="hidden sm:inline-flex" onClick={handleDelete} disabled={isPending}>
-              <Trash2 size={14} className="mr-1" />
-              {order.status === 'pending' ? '삭제' : '취소'}
-            </Button>
-          )}
-        </div>
-      </div>
+      <DetailHeader
+        backHref="/receiving-orders"
+        backLabel="입고 작업"
+        title={order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'}
+        badges={<Badge variant={cfg.variant}>{cfg.label}</Badge>}
+        meta={
+          <>
+            {dayjs(order.created_at).format('YYYY.MM.DD HH:mm')} 등록
+            {order.completed_at && <span className="ml-3">{dayjs(order.completed_at).format('MM.DD HH:mm')} 완료</span>}
+          </>
+        }
+      >
+        <ShareToChat
+          entityType="receiving"
+          entityId={order.id}
+          label={order.title ?? `${dayjs(order.created_at).format('MM.DD')} 입고`}
+        />
+        {['pending', 'in_progress', 'awaiting_confirmation'].includes(order.status) && (
+          <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
+            <Trash2 size={14} />
+            {order.status === 'pending' ? '삭제' : '취소'}
+          </Button>
+        )}
+        {order.status === 'awaiting_confirmation' && (
+          <Button size="sm" onClick={() => setConfirmOrderId(order.id)}>
+            확정
+          </Button>
+        )}
+      </DetailHeader>
 
       {/* 메모 */}
       {order.memo && (

@@ -24,6 +24,7 @@ import { getMyLeaveRequests, type LeaveRequest } from '@/actions/leaves';
 import { requestOvertime, cancelOvertime, type OvertimeRequest } from '@/actions/overtime';
 import { decideApproval, type Approval } from '@/actions/approvals';
 import type { WorkspaceMember } from '@/actions/chat';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 const OT_STATUS_BADGE: Record<OvertimeRequest['status'], { label: string; cls: string }> = {
   pending: { label: '대기', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -98,8 +99,8 @@ export default function AttendanceClient({
     });
   }
 
-  function cancelOt(id: string) {
-    if (!confirm('이 신청을 취소하시겠습니까?')) return;
+  async function cancelOt(id: string) {
+    if (!await confirmDialog('이 신청을 취소하시겠습니까?')) return;
     startTransition(async () => {
       const res = await cancelOvertime(id);
       if (res?.error) { toast.error(res.error); return; }
@@ -131,8 +132,8 @@ export default function AttendanceClient({
     });
   }
 
-  function handleClockOut() {
-    if (!confirm('퇴근 처리하시겠습니까? (필요하면 재출근할 수 있습니다)')) return;
+  async function handleClockOut() {
+    if (!await confirmDialog('퇴근 처리하시겠습니까? (필요하면 재출근할 수 있습니다)')) return;
     startTransition(async () => {
       const res = await clockOut();
       if (res?.error) { toast.error(res.error); return; }

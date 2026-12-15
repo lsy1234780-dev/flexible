@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import { type ColumnDef } from '@tanstack/react-table';
-import { ArrowLeft, Download, Save, Plus, Trash2, Send, PlusCircle, MinusCircle } from 'lucide-react';
+import { Download, Save, Plus, Trash2, Send, PlusCircle, MinusCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,8 @@ import { updateQuotationStatus, updateQuotationItems, sendQuotationEmail } from 
 import RecordThread from '@/components/RecordThread';
 import ShareToChat from '@/components/ShareToChat';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 type QuotationStatus = 'draft' | 'sent' | 'confirmed';
 
@@ -253,8 +255,8 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
     });
   }
 
-  function handleSend() {
-    if (!confirm('선택하신 내용으로 견적서를 발송하시겠습니까?')) return;
+  async function handleSend() {
+    if (!await confirmDialog('선택하신 내용으로 견적서를 발송하시겠습니까?')) return;
     startTransition(async () => {
       if (dirty) {
         const ok = await saveItems();
@@ -710,34 +712,28 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.push('/quotations')}>
-            <ArrowLeft size={18} />
-          </Button>
-          <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">견적서 {quotation.number}</h1>
-          <Badge variant={statusVariant[quotation.status]} className="shrink-0">
-            {statusLabel[quotation.status]}
-          </Badge>
-        </div>
-        <div className="pl-10 sm:pl-0 sm:ml-auto shrink-0 flex items-center gap-1.5">
-          <ShareToChat entityType="quotation" entityId={quotation.id} label={quotation.number} />
-          <Select
-            value={quotation.status}
-            onValueChange={(v) => handleStatusChange(v as QuotationStatus)}
-            disabled={isPending}
-          >
-            <SelectTrigger className="w-24 h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="draft">초안</SelectItem>
-              <SelectItem value="sent">발송</SelectItem>
-              <SelectItem value="confirmed">확정</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <DetailHeader
+        backHref="/quotations"
+        backLabel="견적서"
+        title={`견적서 ${quotation.number}`}
+        badges={<Badge variant={statusVariant[quotation.status]}>{statusLabel[quotation.status]}</Badge>}
+      >
+        <ShareToChat entityType="quotation" entityId={quotation.id} label={quotation.number} />
+        <Select
+          value={quotation.status}
+          onValueChange={(v) => handleStatusChange(v as QuotationStatus)}
+          disabled={isPending}
+        >
+          <SelectTrigger className="w-24 h-8 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="draft">초안</SelectItem>
+            <SelectItem value="sent">발송</SelectItem>
+            <SelectItem value="confirmed">확정</SelectItem>
+          </SelectContent>
+        </Select>
+      </DetailHeader>
 
       {/* 기본 정보 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

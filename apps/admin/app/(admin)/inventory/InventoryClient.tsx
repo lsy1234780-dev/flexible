@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { processBarcodeScan, directShipProduct } from '@/actions/inventory';
 import ShareToChat from '@/components/ShareToChat';
 import dayjs from 'dayjs';
+import { Segmented } from '@/components/ui/segmented';
 
 interface Product {
   id: string;
@@ -138,8 +139,11 @@ export default function InventoryClient({ products, logs, companies }: Props) {
         <div className="text-right text-gray-700">
           {row.original.real_stock.toLocaleString()}
           {row.original.real_stock !== row.original.base_stock && (
-            <span className="ml-1 text-xs text-orange-500" title={`base_stock: ${row.original.base_stock}`}>
-              ⚠
+            <span
+              className="block text-xs text-gray-500"
+              title={`제품에 기록된 재고(${row.original.base_stock.toLocaleString()}개)와 실제 재고가 다릅니다`}
+            >
+              기록 {row.original.base_stock.toLocaleString()}
             </span>
           )}
         </div>
@@ -433,8 +437,8 @@ export default function InventoryClient({ products, logs, companies }: Props) {
       </div>
 
       {/* 검색 및 필터 */}
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 min-w-0">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 sm:flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <Input
             value={search}
@@ -443,21 +447,12 @@ export default function InventoryClient({ products, logs, companies }: Props) {
             className="h-9 pl-9"
           />
         </div>
-        <div className="flex rounded-md border overflow-hidden shrink-0">
-          {([['all', '전체'], ['out', '없음'], ['low', '부족'], ['normal', '정상']] as const).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setStockFilter(key)}
-              className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                stockFilter === key
-                  ? 'bg-primary text-white'
-                  : 'bg-white text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="재고 상태"
+          value={stockFilter}
+          onChange={setStockFilter}
+          options={[['all', '전체'], ['out', '없음'], ['low', '부족'], ['normal', '정상']]}
+        />
       </div>
 
       {/* 재고 테이블 */}

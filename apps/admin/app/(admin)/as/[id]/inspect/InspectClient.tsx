@@ -4,10 +4,12 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, Search, CheckCircle2, Loader2 } from 'lucide-react';
+import { Search, CheckCircle2, Loader2 } from 'lucide-react';
 import { completeInspection, updateAsStatus } from '@/actions/asRequests';
 import { DEFECTIVE_PART_OPTIONS } from '@/lib/asConstants';
 import type { AsStatus } from '@/lib/asConstants';
+import DetailHeader from '@/components/DetailHeader';
+import { Badge } from '@/components/ui/badge';
 
 interface AsRequest {
   id: string;
@@ -81,27 +83,18 @@ export default function InspectClient({ request, currentUserName }: Props) {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* 헤더 */}
-      <div className="flex items-center gap-3">
-        <Link
-          href={`/as/${request.id}`}
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-        >
-          <ArrowLeft size={18} className="text-gray-600" />
-        </Link>
-        <div>
-          <p className="text-xs text-gray-400 font-mono">{request.number}</p>
-          <h1 className="text-lg font-bold text-gray-900">{request.product_name}</h1>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          {currentUserName && (
-            <span className="text-xs text-gray-500">검수자: <strong>{currentUserName}</strong></span>
-          )}
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
-            <Search size={12} />
-            검수 단계
-          </span>
-        </div>
-      </div>
+      <DetailHeader
+        backHref={`/as/${request.id}`}
+        backLabel="A/S 상세"
+        title={request.product_name}
+        badges={<Badge>검수 단계</Badge>}
+        meta={
+          <>
+            <span className="mr-3 font-mono">{request.number}</span>
+            {currentUserName && <>검수자 {currentUserName}</>}
+          </>
+        }
+      />
 
       {/* 고객 요청사항 (참조용) */}
       <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-2">

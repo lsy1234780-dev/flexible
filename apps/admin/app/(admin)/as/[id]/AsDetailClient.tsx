@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Wrench, CheckCircle2, Truck, ClipboardList,
+  Wrench, CheckCircle2, Truck, ClipboardList,
   Search, Loader2, Save, ChevronRight, AlertCircle, Edit2, X,
   ShieldCheck, ShieldOff,
 } from 'lucide-react';
@@ -14,6 +14,9 @@ import ShareToChat from '@/components/ShareToChat';
 import RecordThread from '@/components/RecordThread';
 import type { AsStatus } from '@/lib/asConstants';
 import dayjs from 'dayjs';
+import { Button } from '@/components/ui/button';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 // ── 타입 ──
 
@@ -168,8 +171,8 @@ export default function AsDetailClient({ request }: Props) {
     });
   }
 
-  function handleDelete() {
-    if (!confirm('이 AS 요청서를 삭제하시겠습니까?')) return;
+  async function handleDelete() {
+    if (!await confirmDialog('이 AS 요청서를 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const result = await deleteAsRequest(request.id);
       if (result.error) toast.error(result.error);
@@ -183,40 +186,31 @@ export default function AsDetailClient({ request }: Props) {
   return (
     <div className="max-w-3xl mx-auto space-y-5">
       {/* 헤더 */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <Link href="/as" className="p-2 hover:bg-gray-100 rounded-lg transition-colors shrink-0">
-            <ArrowLeft size={18} className="text-gray-600" />
-          </Link>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-mono text-gray-400">{request.number}</span>
-              <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${cfg.bg} ${cfg.color}`}>
-                <Icon size={11} />
-                {cfg.label}
+      <DetailHeader
+        backHref="/as"
+        backLabel="A/S 관리"
+        title={request.product_name}
+        badges={
+          <>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color}`}>
+              <Icon size={12} />
+              {cfg.label}
+            </span>
+            {isOverdue && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                <AlertCircle size={12} />
+                기한 초과
               </span>
-              {isOverdue && (
-                <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-red-50 text-red-600 shrink-0">
-                  <AlertCircle size={11} />
-                  기한 초과
-                </span>
-              )}
-            </div>
-            <h1 className="text-lg font-bold text-gray-900 mt-0.5 truncate">{request.product_name}</h1>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 pl-10 sm:pl-0 sm:ml-auto shrink-0">
-          <ShareToChat entityType="as" entityId={request.id} label={request.number ?? request.product_name ?? 'A/S'} />
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={isPending}
-            className="text-xs text-red-400 hover:text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
-          >
-            삭제
-          </button>
-        </div>
-      </div>
+            )}
+          </>
+        }
+        meta={<span className="font-mono">{request.number}</span>}
+      >
+        <ShareToChat entityType="as" entityId={request.id} label={request.number ?? request.product_name ?? 'A/S'} />
+        <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
+          삭제
+        </Button>
+      </DetailHeader>
 
       {/* 워크플로우 진행 표시 */}
       <div className="bg-white border rounded-xl p-4">

@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Plus, Trash2, Paperclip, FileDown, Send, CircleCheck, CircleAlert, ShieldCheck,
+  Plus, Trash2, Paperclip, FileDown, Send, CircleCheck, CircleAlert, ShieldCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,8 @@ import {
   type ExpenseClaim, type ExpenseClaimItem, type ExpenseCategory,
 } from '@/actions/expenses';
 import { STATUS_BADGE, settleBadge } from '../ExpensesClient';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 const METHOD_LABEL: Record<string, string> = { personal: '개인', corporate_card: '법인카드' };
 
@@ -161,24 +163,26 @@ export default function ExpenseDetailClient({ claim, items, categories, approval
       {/* 숨김 파일 입력 (영수증) */}
       <input ref={fileRef} type="file" accept="image/*,.pdf" className="hidden" onChange={onFileSelected} />
 
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <button onClick={() => router.push('/expenses')} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mb-1">
-            <ArrowLeft size={12} /> 내 경비
-          </button>
-          <h1 className="text-xl font-bold text-gray-900 truncate">{claim.title}</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {claim.user_name} · {dayjs(claim.created_at).format('YYYY.M.D')} ·{' '}
+      <DetailHeader
+        backHref="/expenses"
+        backLabel="내 경비"
+        title={claim.title}
+        badges={
+          <>
+            {sb && <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', sb.cls)}>{sb.label}</span>}
+            <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', STATUS_BADGE[claim.status].cls)}>
+              {STATUS_BADGE[claim.status].label}
+            </span>
+          </>
+        }
+        meta={
+          <>
+            <span className="mr-3">{claim.user_name}</span>
+            <span className="mr-3">{dayjs(claim.created_at).format('YYYY.M.D')}</span>
             {claim.claim_kind === 'reimbursement' ? '개인 경비 (환급)' : '법인카드 (증빙)'}
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {sb && <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', sb.cls)}>{sb.label}</span>}
-          <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', STATUS_BADGE[claim.status].cls)}>
-            {STATUS_BADGE[claim.status].label}
-          </span>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* 결재 섹션 */}
       <div className="rounded-xl border bg-white p-4">
@@ -190,8 +194,8 @@ export default function ExpenseDetailClient({ claim, items, categories, approval
             <p className="text-sm text-gray-500">라인 입력을 마치면 결재를 요청하세요</p>
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" className="text-gray-400" disabled={isPending}
-                onClick={() => {
-                  if (!confirm('이 신청을 삭제하시겠습니까?')) return;
+                onClick={async () => {
+                  if (!await confirmDialog('이 신청을 삭제하시겠습니까?')) return;
                   startTransition(async () => {
                     const res = await deleteDraftClaim(claim.id);
                     if (res?.error) { toast.error(res.error); return; }
@@ -224,8 +228,8 @@ export default function ExpenseDetailClient({ claim, items, categories, approval
         )}
         {claim.status === 'pending' && isOwner && (
           <Button variant="ghost" size="sm" className="text-gray-400 mt-1" disabled={isPending}
-            onClick={() => {
-              if (!confirm('결재 요청을 취소하시겠습니까?')) return;
+            onClick={async () => {
+              if (!await confirmDialog('결재 요청을 취소하시겠습니까?')) return;
               startTransition(async () => {
                 const res = await cancelClaim(claim.id);
                 if (res?.error) { toast.error(res.error); return; }

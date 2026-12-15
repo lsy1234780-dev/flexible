@@ -21,6 +21,7 @@ import {
 } from '@/actions/leaves';
 import { decideApproval, type Approval } from '@/actions/approvals';
 import type { WorkspaceMember } from '@/actions/chat';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 const STATUS_BADGE: Record<LeaveRequest['status'], { label: string; cls: string }> = {
   pending: { label: '대기', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -95,8 +96,8 @@ export default function LeavesClient({ types, balance, requests, leaveApprovals,
     });
   }
 
-  function cancel(id: string) {
-    if (!confirm('이 신청을 취소하시겠습니까?')) return;
+  async function cancel(id: string) {
+    if (!await confirmDialog('이 신청을 취소하시겠습니까?')) return;
     startTransition(async () => {
       const res = await cancelLeaveRequest(id);
       if (res?.error) { toast.error(res.error); return; }

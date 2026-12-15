@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Trash2, Plus, Pencil, Check, X, DollarSign, Package, Truck, ExternalLink, CheckCircle } from 'lucide-react';
+import { Trash2, Plus, Pencil, Check, X, DollarSign, Package, Truck, ExternalLink, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,6 +34,8 @@ import CreateShipmentDialog from '../components/CreateShipmentDialog';
 import ApprovalPanel from '@/components/ApprovalPanel';
 import ShareToChat from '@/components/ShareToChat';
 import RecordThread from '@/components/RecordThread';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 interface Product {
   id: string;
@@ -105,8 +107,8 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
     }
   }
 
-  function handleDelete() {
-    if (!confirm('이 발주 건을 삭제하시겠습니까?')) return;
+  async function handleDelete() {
+    if (!await confirmDialog('이 발주 건을 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const res = await deletePurchaseOrder(po.id);
       if (res.error) { toast.error(res.error); return; }
@@ -115,8 +117,8 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
     });
   }
 
-  function handleFinalize() {
-    if (!confirm('이 발주를 확정하시겠습니까?')) return;
+  async function handleFinalize() {
+    if (!await confirmDialog('이 발주를 확정하시겠습니까?')) return;
     startTransition(async () => {
       const res = await finalizePurchaseOrder(po.id);
       if (res?.error) { toast.error(res.error); return; }
@@ -153,39 +155,36 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
   return (
     <div className="space-y-6">
       {/* 헤더 */}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={() => router.push('/receiving')}>
-          <ArrowLeft size={16} />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">{po.title}</h1>
-            <Badge variant={po.status === 'approved' ? 'default' : 'secondary'} className="shrink-0">
+      <DetailHeader
+        backHref="/receiving"
+        backLabel="발주 관리"
+        title={po.title}
+        badges={
+          <>
+            <Badge variant={po.status === 'approved' ? 'default' : 'secondary'}>
               {po.status === 'approved' ? '확정' : '초안'}
             </Badge>
-            <Badge className={`${paymentConfig.color} shrink-0`}>{paymentConfig.label}</Badge>
-          </div>
-          <p className="text-xs sm:text-sm text-gray-500 truncate">
-            {po.po_number && <span className="font-mono mr-2">{po.po_number}</span>}
-            {po.companies?.name ?? po.supplier ?? '공급처 미지정'}
-            <span className="mx-1 sm:mx-2">·</span>
+            <Badge className={paymentConfig.color}>{paymentConfig.label}</Badge>
+          </>
+        }
+        meta={
+          <>
+            {po.po_number && <span className="mr-3 font-mono">{po.po_number}</span>}
+            <span className="mr-3">{po.companies?.name ?? po.supplier ?? '공급처 미지정'}</span>
             {dayjs(po.created_at).format('YYYY.MM.DD')}
-          </p>
-        </div>
+          </>
+        }
+      >
         <ShareToChat entityType="purchase_order" entityId={po.id} label={po.title} />
+        <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
+          <Trash2 size={14} /> 삭제
+        </Button>
         {po.status === 'draft' && (
-          <Button size="sm" className="shrink-0" onClick={handleFinalize} disabled={isPending}>
-            <CheckCircle size={14} className="mr-1" /> 발주 확정
+          <Button size="sm" onClick={handleFinalize} disabled={isPending}>
+            <CheckCircle size={14} /> 발주 확정
           </Button>
         )}
-        <Button variant="destructive" size="icon" className="h-8 w-8 sm:hidden shrink-0" onClick={handleDelete} disabled={isPending}>
-          <Trash2 size={14} />
-        </Button>
-        <Button variant="destructive" size="sm" className="hidden sm:inline-flex shrink-0" onClick={handleDelete} disabled={isPending}>
-          <Trash2 size={14} className="mr-1" />
-          삭제
-        </Button>
-      </div>
+      </DetailHeader>
 
       {/* 승인 워크플로우 — 초안 상태일 때만 의미 있음 */}
       {po.status === 'draft' && (
@@ -762,8 +761,8 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
     });
   }
 
-  function handleRemovePayment(paymentId: string) {
-    if (!confirm('결제 기록을 삭제하시겠습니까?')) return;
+  async function handleRemovePayment(paymentId: string) {
+    if (!await confirmDialog('결제 기록을 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const res = await removePayment(paymentId, po.id);
       if (res.error) { toast.error(res.error); return; }
@@ -983,8 +982,8 @@ function ShipmentCard({ shipment }: { shipment: InboundShipmentDetail }) {
     });
   }
 
-  function handleDeleteShipment() {
-    if (!confirm('이 운송 건을 삭제하시겠습니까?')) return;
+  async function handleDeleteShipment() {
+    if (!await confirmDialog('이 운송 건을 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const res = await deleteInboundShipment(shipment.id);
       if (res.error) { toast.error(res.error); return; }

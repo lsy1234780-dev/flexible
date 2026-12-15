@@ -11,6 +11,7 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import WarehouseLocationPicker from '@/components/WarehouseLocationPicker';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 // ── 타입 ──
 
@@ -186,7 +187,7 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
   }
 
   // 확정 처리
-  function handleConfirm() {
+  async function handleConfirm() {
     const { errors, warnings } = validate();
 
     // 필수 에러는 블로커
@@ -197,10 +198,10 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
 
     // 시리얼 경고가 있으면 전부 확인 필요
     if (warnings.length > 0) {
-      const msg = warnings.join('\n') + '\n\n그래도 확정하시겠습니까?';
-      if (!confirm(msg)) return;
+      const msg = warnings.join('\n');
+      if (!await confirmDialog(msg, { title: '확인이 필요한 항목이 있습니다. 그래도 확정하시겠습니까?', confirmLabel: '확정' })) return;
     } else {
-      if (!confirm('입고를 확정하시겠습니까?\n시리얼 생성 + LOT 지정 + 재고 반영이 진행됩니다.')) return;
+      if (!await confirmDialog('입고를 확정하시겠습니까?\n시리얼 생성 + LOT 지정 + 재고 반영이 진행됩니다.')) return;
     }
 
     startTransition(async () => {

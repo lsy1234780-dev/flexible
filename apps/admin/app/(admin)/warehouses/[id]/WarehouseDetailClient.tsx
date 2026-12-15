@@ -1,10 +1,9 @@
 'use client';
 
 import { useState, useCallback, useEffect, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Plus, Trash2, ChevronRight, ChevronDown, Pencil, Search,
+  Plus, Trash2, ChevronRight, ChevronDown, Pencil, Search,
   MapPin, Box, Layers, Grid3X3, LayoutGrid, ChevronsDownUp, ChevronsUpDown,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +26,8 @@ import ShareToChat from '@/components/ShareToChat';
 import { getChildType, getLocationTypeLabel } from '@/lib/warehouseUtils';
 import { cn } from '@/lib/utils';
 import type { Warehouse, WarehouseLocation } from '@/types/database';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 const TYPE_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   zone: MapPin,
@@ -56,7 +57,6 @@ interface Props {
 const EMPTY_LOC_FORM = { name: '', code: '', description: '' };
 
 export default function WarehouseDetailClient({ warehouse, initialLocationTree }: Props) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [tree, setTree] = useState<LocationNode[]>(initialLocationTree);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -164,8 +164,8 @@ export default function WarehouseDetailClient({ warehouse, initialLocationTree }
     });
   };
 
-  const handleLocDelete = (loc: WarehouseLocation) => {
-    if (!confirm(`"${loc.name}" (${loc.code})을 삭제하시겠습니까?`)) return;
+  const handleLocDelete = async (loc: WarehouseLocation) => {
+    if (!await confirmDialog(`"${loc.name}" (${loc.code})을 삭제하시겠습니까?`)) return;
 
     startTransition(async () => {
       const result = await deleteLocation(loc.id);
@@ -180,24 +180,22 @@ export default function WarehouseDetailClient({ warehouse, initialLocationTree }
   return (
     <div className="space-y-6">
       {/* 헤더 */}
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => router.push('/warehouses')}>
-          <ArrowLeft size={18} />
-        </Button>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-gray-900 truncate">{warehouse.name}</h1>
+      <DetailHeader
+        backHref="/warehouses"
+        backLabel="창고 관리"
+        title={warehouse.name}
+        badges={
+          <>
             <Badge variant="outline" className="font-mono">{warehouse.code}</Badge>
             <Badge variant={warehouse.is_active ? 'default' : 'secondary'}>
               {warehouse.is_active ? '운영중' : '비운영'}
             </Badge>
-          </div>
-          {warehouse.address && (
-            <p className="text-sm text-muted-foreground mt-0.5">{warehouse.address}</p>
-          )}
-        </div>
-        <ShareToChat entityType="warehouse" entityId={warehouse.id} label={warehouse.name} className="shrink-0" />
-      </div>
+          </>
+        }
+        meta={warehouse.address}
+      >
+        <ShareToChat entityType="warehouse" entityId={warehouse.id} label={warehouse.name} />
+      </DetailHeader>
 
       {/* 창고 정보 요약 */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

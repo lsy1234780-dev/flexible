@@ -9,7 +9,6 @@ import { useRouter } from 'next/navigation';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
 import { Info, Plus, Trash2, ShieldCheck } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,6 +24,8 @@ import {
   type LeaveType, type TeamBalanceRow,
 } from '@/actions/leaves';
 import type { WorkspaceMember } from '@/actions/chat';
+import { confirmDialog } from '@/lib/confirmDialog';
+import { TabBar } from '@/components/ui/tab-bar';
 
 const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 type Tab = 'policy' | 'holidays' | 'types' | 'balances' | 'managers';
@@ -137,8 +138,8 @@ export default function PolicyClient({ policy, holidays, types, balances, manage
     });
   }
 
-  function removeManager(m: AttendanceManager) {
-    if (!confirm(`${m.name} 님의 근태 관리자 권한을 회수하시겠습니까?`)) return;
+  async function removeManager(m: AttendanceManager) {
+    if (!await confirmDialog(`${m.name} 님의 근태 관리자 권한을 회수하시겠습니까?`)) return;
     startTransition(async () => {
       const res = await revokeAttendanceManager(m.user_id);
       if (res?.error) { toast.error(res.error); return; }
@@ -167,20 +168,7 @@ export default function PolicyClient({ policy, holidays, types, balances, manage
       </div>
 
       {/* 탭 */}
-      <div className="flex gap-1 overflow-x-auto border-b">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={cn(
-              'whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-              tab === t.key ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <TabBar label="근태 설정" value={tab} onChange={setTab} tabs={TABS} />
 
       {/* ── 근무 정책 ── */}
       {tab === 'policy' && (

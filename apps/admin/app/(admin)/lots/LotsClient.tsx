@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { createLot, deleteLot, getLots } from '@/actions/lots';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Lot {
   id: string;
@@ -182,8 +183,8 @@ export default function LotsClient({ initialLots, products }: Props) {
     });
   };
 
-  const handleDelete = (lotId: string, lotNumber: string) => {
-    if (!confirm(`${lotNumber}를 삭제하시겠습니까?`)) return;
+  const handleDelete = async (lotId: string, lotNumber: string) => {
+    if (!await confirmDialog(`${lotNumber}를 삭제하시겠습니까?`)) return;
 
     startTransition(async () => {
       const result = await deleteLot(lotId);

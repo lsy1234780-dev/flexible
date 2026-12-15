@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { Warehouse } from '@/types/database';
 import WarehouseTreeView from './WarehouseTreeView';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 const WAREHOUSE_TYPES: { value: string; label: string }[] = [
   { value: 'general', label: '일반' },
@@ -221,8 +222,8 @@ export default function WarehousesClient({ initialWarehouses }: Props) {
     });
   };
 
-  const handleDelete = (wh: Warehouse) => {
-    if (!confirm(`"${wh.name}" 창고를 삭제하시겠습니까?`)) return;
+  const handleDelete = async (wh: Warehouse) => {
+    if (!await confirmDialog(`"${wh.name}" 창고를 삭제하시겠습니까?`)) return;
 
     startTransition(async () => {
       const result = await deleteWarehouse(wh.id);

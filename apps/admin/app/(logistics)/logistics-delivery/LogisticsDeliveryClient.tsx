@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { packOrder, completeOrder, batchCompleteOrders } from '@/actions/orders';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface OrderItem {
   id: string;
@@ -179,9 +180,9 @@ export default function LogisticsDeliveryClient({ shippedOrders, packedOrders, c
     }
   }
 
-  function handleBatchComplete() {
+  async function handleBatchComplete() {
     if (selectedPacked.size === 0) return;
-    if (!confirm(`${selectedPacked.size}건을 일괄 출하완료 처리하시겠습니까?`)) return;
+    if (!await confirmDialog(`${selectedPacked.size}건을 일괄 출하완료 처리하시겠습니까?`)) return;
 
     startTransition(async () => {
       const results = await batchCompleteOrders(Array.from(selectedPacked));
@@ -194,10 +195,10 @@ export default function LogisticsDeliveryClient({ shippedOrders, packedOrders, c
     });
   }
 
-  function handlePackComplete() {
+  async function handlePackComplete() {
     if (!activeOrder) return;
     const name = activeOrder.companies?.name ?? '';
-    if (!confirm(`${name} 집하를 완료 처리하시겠습니까?`)) return;
+    if (!await confirmDialog(`${name} 집하를 완료 처리하시겠습니까?`)) return;
 
     startTransition(async () => {
       const result = await packOrder(activeOrder.id);

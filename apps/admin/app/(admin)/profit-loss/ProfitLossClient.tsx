@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { PlSummary, MonthlyRow, ProductMarginRow, CompanyPlRow, TransactionRow } from '@/actions/profitLoss';
+import { TabBar } from '@/components/ui/tab-bar';
 
 interface Props {
   data: {
@@ -221,21 +222,7 @@ export default function ProfitLossClient({ data, filters, defaultTab }: Props) {
       </div>
 
       {/* 탭 */}
-      <div className="flex gap-1 border-b">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              tab === t.key
-                ? 'border-gray-900 text-gray-900'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <TabBar label="손익 보기" value={tab} onChange={setTab} tabs={TABS} />
 
       {/* ── 전체 손익 탭 ── */}
       {tab === 'overview' && (

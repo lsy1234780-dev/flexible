@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import dayjs from 'dayjs';
 import type { OrderStatus } from '@/types/database';
+import { Segmented } from '@/components/ui/segmented';
 
 interface OrderItem { quantity: number; unit_price: number; products: { name: string } | null; }
 interface Order {
@@ -199,7 +200,7 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
 
       {/* 검색 및 필터 */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-        <div className="relative flex-1 min-w-0">
+        <div className="relative min-w-0 sm:flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <Input
             value={search}
@@ -209,19 +210,12 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
           />
         </div>
         <div className="flex items-center gap-2 justify-between sm:justify-end">
-          <div className="flex rounded-md border overflow-hidden shrink-0">
-            {([['all', '전체'], ['pending', '접수'], ['confirmed', '확정'], ['shipped', '출고'], ['completed', '완료'], ['cancelled', '취소']] as const).map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setOStatusFilter(key)}
-                className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                  oStatusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="수주 상태"
+            value={oStatusFilter}
+            onChange={setOStatusFilter}
+            options={[['all', '전체'], ['pending', '접수'], ['confirmed', '확정'], ['shipped', '출고'], ['completed', '완료'], ['cancelled', '취소']]}
+          />
           <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => setFilterOpen(true)}>
             <Filter size={14} />
             제품

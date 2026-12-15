@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import ShipmentTimeline from './ShipmentTimeline';
 import ShipmentItemsTable from './ShipmentItemsTable';
 import ShipmentInfoSection from './ShipmentInfoSection';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Product {
   id: string;
@@ -70,8 +71,8 @@ export default function InboundShipmentSheet({ shipmentId, products, onClose, on
     });
   }
 
-  function handleDelete() {
-    if (!shipmentId || !confirm('이 운송 건을 삭제하시겠습니까?')) return;
+  async function handleDelete() {
+    if (!shipmentId || !await confirmDialog('이 운송 건을 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const res = await deleteInboundShipment(shipmentId);
       if (res.error) { toast.error(res.error); return; }

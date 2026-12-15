@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { getWorkspaceMembers, type WorkspaceMember } from '@/actions/chat';
 import { getCurrentUser } from '@/actions/auth';
 import { getApprovalStatus, requestApproval, decideApproval, type Approval } from '@/actions/approvals';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Props {
   entityType: string;
@@ -64,9 +65,9 @@ export default function ApprovalPanel({ entityType, entityId, entityLabel, onCha
     });
   }
 
-  function decide(decision: 'approved' | 'rejected') {
+  async function decide(decision: 'approved' | 'rejected') {
     if (!approval) return;
-    if (decision === 'rejected' && !confirm('반려하시겠습니까?')) return;
+    if (decision === 'rejected' && !await confirmDialog('반려하시겠습니까?')) return;
     startTransition(async () => {
       const res = await decideApproval(approval.id, decision, decisionNote);
       if (res?.error) { toast.error(res.error); return; }

@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ArrowLeft, Barcode, Pencil, Package, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Barcode, Pencil, Package, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import ShareToChat from '@/components/ShareToChat';
 import RecordThread from '@/components/RecordThread';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,8 @@ import BarcodeModal from '../BarcodeModal';
 import dayjs from 'dayjs';
 import type { Product, InventoryLog, Category } from '@/types/database';
 import ProductSerialsSection from './ProductSerialsSection';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 interface ProductWithLogs extends Product {
   inventory_logs: InventoryLog[];
@@ -34,8 +36,8 @@ export default function ProductDetailClient({ product, categories }: Props) {
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  function handleDelete() {
-    if (!confirm(`"${product.name}" 제품을 삭제하시겠습니까?\n관련 재고·시리얼·LOT 데이터도 함께 삭제됩니다.`)) return;
+  async function handleDelete() {
+    if (!await confirmDialog(`"${product.name}" 제품을 삭제하시겠습니까?\n관련 재고·시리얼·LOT 데이터도 함께 삭제됩니다.`)) return;
     startTransition(async () => {
       const result = await deleteProduct(product.id);
       if (result.error) {
@@ -119,38 +121,28 @@ export default function ProductDetailClient({ product, categories }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* 헤더: 뒤로가기 + 제품명 + 버튼 */}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.push('/products')}>
-          <ArrowLeft size={18} />
+      {/* 헤더 */}
+      <DetailHeader
+        backHref="/products"
+        backLabel="제품 관리"
+        title={product.name}
+        badges={
+          <Badge variant={product.is_visible_default ? 'default' : 'secondary'}>
+            {product.is_visible_default ? '노출' : '숨김'}
+          </Badge>
+        }
+      >
+        <ShareToChat entityType="product" entityId={product.id} label={product.name} />
+        <Button size="sm" variant="outline" onClick={() => setBarcodeOpen(true)}>
+          <Barcode size={14} /> 바코드
         </Button>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">{product.name}</h1>
-            <Badge variant={product.is_visible_default ? 'default' : 'secondary'} className="shrink-0">
-              {product.is_visible_default ? '노출' : '숨김'}
-            </Badge>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <ShareToChat entityType="product" entityId={product.id} label={product.name} />
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setBarcodeOpen(true)}>
-            <Barcode size={15} />
-          </Button>
-          <Button size="icon" className="h-8 w-8" onClick={() => setEditOpen(true)}>
-            <Pencil size={14} />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50 border-red-200"
-            onClick={handleDelete}
-            disabled={isPending}
-          >
-            <Trash2 size={14} />
-          </Button>
-        </div>
-      </div>
+        <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
+          <Trash2 size={14} /> 삭제
+        </Button>
+        <Button size="sm" onClick={() => setEditOpen(true)}>
+          <Pencil size={14} /> 수정
+        </Button>
+      </DetailHeader>
 
       {/* 제품 도감 카드 */}
       <Card>

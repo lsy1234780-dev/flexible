@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Label } from '@/components/ui/label';
 import { createCategory, updateCategory, deleteCategory } from '@/actions/categories';
 import type { Category } from '@/types/database';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Props {
   categories: Category[];
@@ -142,8 +143,8 @@ export default function CategoriesClient({ categories, productCounts }: Props) {
     });
   }
 
-  function handleDelete(cat: Category) {
-    if (!confirm(`"${cat.name}" 카테고리를 삭제하시겠습니까?`)) return;
+  async function handleDelete(cat: Category) {
+    if (!await confirmDialog(`"${cat.name}" 카테고리를 삭제하시겠습니까?`)) return;
     startTransition(async () => {
       const result = await deleteCategory(cat.id);
       if (result.error) {

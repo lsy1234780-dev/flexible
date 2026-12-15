@@ -14,6 +14,8 @@ import { updateQuotationStatus, deleteQuotation } from '@/actions/quotations';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import dayjs from 'dayjs';
 import type { Quotation } from '@/types/database';
+import { confirmDialog } from '@/lib/confirmDialog';
+import { Segmented } from '@/components/ui/segmented';
 
 const statusLabel: Record<Quotation['status'], string> = {
   draft: '초안',
@@ -74,7 +76,7 @@ export default function QuotationsClient({ quotations }: Props) {
   }
 
   async function handleDelete(id: string, number: string) {
-    if (!confirm(`견적서 ${number}을(를) 삭제하시겠습니까?`)) return;
+    if (!await confirmDialog(`견적서 ${number}을(를) 삭제하시겠습니까?`)) return;
     setDeletingId(id);
     const result = await deleteQuotation(id);
     if (result.error) toast.error(result.error);
@@ -206,8 +208,8 @@ export default function QuotationsClient({ quotations }: Props) {
       </div>
 
       {/* 검색 및 필터 */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 sm:flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <Input
             value={search}
@@ -216,19 +218,12 @@ export default function QuotationsClient({ quotations }: Props) {
             className="h-9 pl-9"
           />
         </div>
-        <div className="flex rounded-md border overflow-hidden shrink-0">
-          {([['all', '전체'], ['draft', '초안'], ['sent', '발송'], ['confirmed', '확정']] as const).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setQStatusFilter(key)}
-              className={`px-3 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                qStatusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="견적서 상태"
+          value={qStatusFilter}
+          onChange={setQStatusFilter}
+          options={[['all', '전체'], ['draft', '초안'], ['sent', '발송'], ['confirmed', '확정']]}
+        />
       </div>
 
       <div className="rounded-lg border bg-white overflow-hidden">

@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { createCompany, updateCompanyStatus } from '@/actions/companies';
 import dayjs from 'dayjs';
 import type { Company } from '@/types/database';
+import { Segmented } from '@/components/ui/segmented';
 
 const statusLabel: Record<Company['status'], string> = {
   pending: '승인대기',
@@ -185,19 +186,12 @@ export default function CompaniesClient({ companies }: Props) {
             </label>
           ))}
         </div>
-        <div className="flex rounded-md border overflow-hidden shrink-0">
-          {([['all', '전체'], ['pending', '대기'], ['active', '활성'], ['suspended', '정지']] as const).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setStatusFilter(key)}
-              className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                statusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="거래처 상태"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[['all', '전체'], ['pending', '대기'], ['active', '활성'], ['suspended', '정지']]}
+        />
       </div>
 
       <div className="rounded-lg border bg-white overflow-x-auto">

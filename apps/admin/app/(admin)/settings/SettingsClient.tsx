@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import type { UserRole, MenuAccessRule } from '@/lib/roles';
 import type { DepartmentRow, PositionRow } from '@/actions/departments';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface AdminUser {
   id: string;
@@ -203,8 +204,8 @@ export default function SettingsClient({
     });
   }
 
-  function handleDeleteGroup(id: string, name: string) {
-    if (!confirm(`'${name}' 그룹을 삭제하시겠습니까?\n배정된 멤버의 그룹 권한도 함께 해제됩니다.`)) return;
+  async function handleDeleteGroup(id: string, name: string) {
+    if (!await confirmDialog(`'${name}' 그룹을 삭제하시겠습니까?\n배정된 멤버의 그룹 권한도 함께 해제됩니다.`)) return;
     startTransition(async () => {
       const result = await deleteRoleGroup(id);
       if (result.error) toast.error(result.error);
@@ -280,8 +281,8 @@ export default function SettingsClient({
     });
   }
 
-  function handleDeleteDept(id: string, label: string) {
-    if (!confirm(`'${label}' 부서를 삭제하시겠습니까?`)) return;
+  async function handleDeleteDept(id: string, label: string) {
+    if (!await confirmDialog(`'${label}' 부서를 삭제하시겠습니까?`)) return;
     startTransition(async () => {
       const result = await deleteDepartment(id);
       if (result.error) toast.error(result.error);
@@ -317,8 +318,8 @@ export default function SettingsClient({
     });
   }
 
-  function handleDeletePos(id: string, label: string) {
-    if (!confirm(`'${label}' 직급을 삭제하시겠습니까?`)) return;
+  async function handleDeletePos(id: string, label: string) {
+    if (!await confirmDialog(`'${label}' 직급을 삭제하시겠습니까?`)) return;
     startTransition(async () => {
       const result = await deletePosition(id);
       if (result.error) toast.error(result.error);
@@ -326,10 +327,10 @@ export default function SettingsClient({
     });
   }
 
-  function handleSaveMasterLevel() {
+  async function handleSaveMasterLevel() {
     const myLevel = role.positionLevel ?? 0;
     if (masterLevel > myLevel) {
-      const confirmed = confirm(
+      const confirmed = await confirmDialog(
         '현재 로그인한 직급보다 높은 레벨이 선택되었습니다.\n' +
         '설정 적용 시, 현재 계정으로 더 이상 접근 권한 수정이 불가능할 수 있습니다.\n\n' +
         '계속 진행하시겠습니까?',

@@ -1,9 +1,8 @@
 'use client';
 
 import { useState, useEffect, useTransition, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ArrowLeft, Printer, ChevronLeft, ChevronRight, Pencil, Check, MapPin } from 'lucide-react';
+import { Printer, ChevronLeft, ChevronRight, Pencil, Check, MapPin } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,6 +23,7 @@ import ModalBase from '@/components/ModalBase';
 import UnitBarcodeModal from '@/components/UnitBarcodeModal';
 import WarehouseLocationPicker from '@/components/WarehouseLocationPicker';
 import dayjs from 'dayjs';
+import DetailHeader from '@/components/DetailHeader';
 
 interface Serial {
   id: string;
@@ -77,7 +77,6 @@ const STATUSES: SerialStatus[] = ['in_stock', 'reserved', 'shipped', 'sold', 'di
 const PAGE_SIZE = 50;
 
 export default function SerialDetailClient({ product, statusCounts }: Props) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   const [serials, setSerials] = useState<Serial[]>([]);
@@ -407,15 +406,12 @@ export default function SerialDetailClient({ product, statusCounts }: Props) {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.push('/serials')}>
-          <ArrowLeft size={18} />
-        </Button>
-        <div className="min-w-0">
-          <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">{product.name}</h1>
-          <p className="text-sm text-gray-400 font-mono truncate">{product.barcode}</p>
-        </div>
-      </div>
+      <DetailHeader
+        backHref="/serials"
+        backLabel="시리얼 관리"
+        title={product.name}
+        meta={<span className="font-mono">{product.barcode}</span>}
+      />
 
       {/* 제품 정보 + 상태 집계 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

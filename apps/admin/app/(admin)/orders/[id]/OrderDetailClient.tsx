@@ -4,7 +4,7 @@ import { useState, useTransition, useEffect, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, FileDown, CheckCircle, Truck, PackageCheck,
+  FileDown, CheckCircle, Truck, PackageCheck,
   XCircle, Save, Send, Mail, MailCheck, MessageSquareText, Plus,
   Package, Loader2, Check, ChevronDown, ChevronUp, Trash2, RefreshCw, ListChecks, Search,
 } from 'lucide-react';
@@ -28,6 +28,8 @@ import {
   matchSerialsAcrossProducts,
 } from '@/actions/shipments';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
+import DetailHeader from '@/components/DetailHeader';
 
 // ── 타입 ──
 
@@ -535,8 +537,8 @@ export default function OrderDetailClient({ order }: Props) {
     });
   }
 
-  function handleConfirm() {
-    if (!confirm('발주를 확정하면 재고가 차감됩니다. 진행하시겠습니까?')) return;
+  async function handleConfirm() {
+    if (!await confirmDialog('발주를 확정하면 재고가 차감됩니다. 진행하시겠습니까?')) return;
     handleAction(() => confirmOrder(order.id), '발주가 확정되었습니다 (재고 차감 완료)');
   }
 
@@ -560,11 +562,11 @@ export default function OrderDetailClient({ order }: Props) {
     handleAction(() => completeOrder(order.id), '배송이 완료 처리되었습니다');
   }
 
-  function handleCancel() {
+  async function handleCancel() {
     const msg = order.status === 'confirmed'
       ? '확정된 발주를 취소하면 재고가 복원됩니다. 취소하시겠습니까?'
       : '발주를 취소하시겠습니까?';
-    if (!confirm(msg)) return;
+    if (!await confirmDialog(msg)) return;
     handleAction(() => cancelOrder(order.id), '발주가 취소되었습니다');
   }
 
@@ -579,8 +581,8 @@ export default function OrderDetailClient({ order }: Props) {
     });
   }
 
-  function handleSendQuotationEmail(quotationId: string) {
-    if (!confirm('선택하신 내용으로 견적서를 발송하시겠습니까?')) return;
+  async function handleSendQuotationEmail(quotationId: string) {
+    if (!await confirmDialog('선택하신 내용으로 견적서를 발송하시겠습니까?')) return;
     startTransition(async () => {
       const result = await sendQuotationEmail(quotationId);
       if (result.error) toast.error(result.error);
@@ -620,7 +622,7 @@ export default function OrderDetailClient({ order }: Props) {
     if (countResult.error) { toast.error(countResult.error); return; }
 
     if ((countResult.count ?? 0) > 0) {
-      const confirmed = confirm(`현재 ${countResult.count}건이 배정되어 있습니다.\n레벨을 변경하면 기존 배정이 모두 초기화됩니다.\n\n변경하시겠습니까?`);
+      const confirmed = await confirmDialog(`현재 ${countResult.count}건이 배정되어 있습니다.\n레벨을 변경하면 기존 배정이 모두 초기화됩니다.\n\n변경하시겠습니까?`);
       if (!confirmed) return;
     }
 
@@ -909,70 +911,60 @@ export default function OrderDetailClient({ order }: Props) {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-between">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.push('/orders')}>
-            <ArrowLeft size={18} />
-          </Button>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold truncate">
-              {order.companies?.name ?? '-'} 발주
-              {order.order_number && (
-                <span className="ml-2 text-sm font-mono font-normal text-gray-500">{order.order_number}</span>
-              )}
-            </h1>
-            <p className="text-xs text-gray-400">{dayjs(order.created_at).format('YYYY-MM-DD HH:mm')}</p>
-          </div>
-          <Badge variant={statusVariant[order.status]} className="ml-1 shrink-0">
-            {statusLabel[order.status]}
-          </Badge>
-        </div>
-
-        {/* 상태별 액션 버튼 */}
-        <div className="flex items-center gap-2 pl-10 sm:pl-0">
-          <ShareToChat
-            entityType="order"
-            entityId={order.id}
-            label={order.order_number ?? `${order.companies?.name ?? ''} 발주`}
-          />
-          {order.status === 'pending' && (
-            <>
-              <Button size="sm" onClick={handleConfirm} disabled={isPending}>
-                <CheckCircle size={14} /> 발주 확정
-              </Button>
-              <Button size="sm" variant="outline" onClick={handleCancel} disabled={isPending} className="text-red-500 hover:text-red-600">
-                <XCircle size={14} /> 취소
-              </Button>
-            </>
-          )}
-          {order.status === 'confirmed' && (
-            <>
-              <Button size="sm" onClick={handleShip} disabled={isPending}>
-                <Truck size={14} /> 출고 지시
-              </Button>
-              <Button size="sm" variant="outline" onClick={handleCancel} disabled={isPending} className="text-red-500 hover:text-red-600">
-                <XCircle size={14} /> 취소
-              </Button>
-            </>
-          )}
-          {order.status === 'packed' && (
-            <Button size="sm" onClick={handleComplete} disabled={isPending}>
-              <PackageCheck size={14} /> 출하 완료
+      <DetailHeader
+        backHref="/orders"
+        backLabel="수주 관리"
+        title={`${order.companies?.name ?? '-'} 발주`}
+        badges={<Badge variant={statusVariant[order.status]}>{statusLabel[order.status]}</Badge>}
+        meta={
+          <>
+            {order.order_number && <span className="mr-3 font-mono">{order.order_number}</span>}
+            {dayjs(order.created_at).format('YYYY-MM-DD HH:mm')}
+          </>
+        }
+      >
+        <ShareToChat
+          entityType="order"
+          entityId={order.id}
+          label={order.order_number ?? `${order.companies?.name ?? ''} 발주`}
+        />
+        {order.status === 'pending' && (
+          <>
+            <Button size="sm" onClick={handleConfirm} disabled={isPending}>
+              <CheckCircle size={14} /> 발주 확정
             </Button>
-          )}
-          {order.status === 'completed' && (
-            notified ? (
-              <Button size="sm" variant="outline" disabled className="text-green-600">
-                <MailCheck size={14} /> 발송 완료
-              </Button>
-            ) : (
-              <Button size="sm" onClick={handleSendShipmentNotification} disabled={isPending}>
-                <Mail size={14} /> 출하알림 발송
-              </Button>
-            )
-          )}
-        </div>
-      </div>
+            <Button size="sm" variant="outline" onClick={handleCancel} disabled={isPending} className="text-red-500 hover:text-red-600">
+              <XCircle size={14} /> 취소
+            </Button>
+          </>
+        )}
+        {order.status === 'confirmed' && (
+          <>
+            <Button size="sm" onClick={handleShip} disabled={isPending}>
+              <Truck size={14} /> 출고 지시
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleCancel} disabled={isPending} className="text-red-500 hover:text-red-600">
+              <XCircle size={14} /> 취소
+            </Button>
+          </>
+        )}
+        {order.status === 'packed' && (
+          <Button size="sm" onClick={handleComplete} disabled={isPending}>
+            <PackageCheck size={14} /> 출하 완료
+          </Button>
+        )}
+        {order.status === 'completed' && (
+          notified ? (
+            <Button size="sm" variant="outline" disabled className="text-green-600">
+              <MailCheck size={14} /> 발송 완료
+            </Button>
+          ) : (
+            <Button size="sm" onClick={handleSendShipmentNotification} disabled={isPending}>
+              <Mail size={14} /> 출하알림 발송
+            </Button>
+          )
+        )}
+      </DetailHeader>
 
       {/* 승인 워크플로우 — 확정 대기중일 때만 의미 있음 */}
       {order.status === 'pending' && (

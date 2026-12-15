@@ -22,6 +22,7 @@ import {
 } from '@/actions/purchaseOrders';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Product {
   id: string;
@@ -77,8 +78,8 @@ export default function PurchaseOrderSheet({ orderId, products, onClose, onRefre
     onRefresh();
   }
 
-  function handleDelete() {
-    if (!orderId || !confirm('이 발주 건을 삭제하시겠습니까?')) return;
+  async function handleDelete() {
+    if (!orderId || !await confirmDialog('이 발주 건을 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const res = await deletePurchaseOrder(orderId);
       if (res.error) { toast.error(res.error); return; }
@@ -155,8 +156,8 @@ export default function PurchaseOrderSheet({ orderId, products, onClose, onRefre
     });
   }
 
-  function handleRemovePayment(paymentId: string) {
-    if (!orderId || !confirm('결제 기록을 삭제하시겠습니까?')) return;
+  async function handleRemovePayment(paymentId: string) {
+    if (!orderId || !await confirmDialog('결제 기록을 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const res = await removePayment(paymentId, orderId);
       if (res.error) { toast.error(res.error); return; }

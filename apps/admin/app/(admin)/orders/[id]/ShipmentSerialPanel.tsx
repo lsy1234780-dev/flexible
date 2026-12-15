@@ -16,6 +16,7 @@ import {
   getShipmentSerialCount,
   assignSerialsByText,
 } from '@/actions/shipments';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 // ── 타입 ──
 
@@ -247,7 +248,7 @@ export default function ShipmentSerialPanel({ orderId, onClose }: Props) {
     }
 
     if ((countResult.count ?? 0) > 0) {
-      const confirmed = confirm(
+      const confirmed = await confirmDialog(
         `현재 ${countResult.count}건의 시리얼이 배정되어 있습니다.\n레벨을 변경하면 모든 배정이 초기화됩니다. 계속하시겠습니까?`,
       );
       if (!confirmed) return;

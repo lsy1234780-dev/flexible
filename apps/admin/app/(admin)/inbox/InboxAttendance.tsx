@@ -1,26 +1,28 @@
 'use client';
 
-// 인박스 상단 "내 근태" 워크플로우 — 로그인 후 첫 화면에서 바로 출퇴근을 찍는다.
+// 인박스 상단 패널 안의 출퇴근 — 로그인 후 첫 화면에서 바로 찍는다.
 // /attendance 페이지의 오늘 카드를 컴팩트하게 옮긴 것. 기록·산수만, 판정 없음.
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
-import { Clock, LogIn, LogOut, RotateCcw, AlertTriangle, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { clockIn, clockOut, type AttendancePolicy, type AttendanceRecord, type WeeklySummary } from '@/actions/attendance';
 import { confirmDialog } from '@/lib/confirmDialog';
 
-const WORK_TYPE_LABEL: Record<string, string> = { office: '사무실', remote: '재택', field: '외근' };
-const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
+const WORK_TYPES = [['office', '사무실'], ['remote', '재택'], ['field', '외근']] as const;
+type WorkType = (typeof WORK_TYPES)[number][0];
+const WORK_TYPE_LABEL: Record<string, string> = Object.fromEntries(WORK_TYPES);
 
 function fmtMinutes(min: number | null | undefined): string {
   if (min == null) return '-';
-  return `${Math.floor(min / 60)}시간 ${min % 60}분`;
+  const rest = min % 60;
+  return `${Math.floor(min / 60)}시간${rest ? ` ${rest}분` : ''}`;
 }
+
+const fmtTime = (iso: string | null) => (iso ? dayjs(iso).format('HH:mm') : '-');
 
 export interface InboxAttendanceData {
   policy: AttendancePolicy;
@@ -31,11 +33,12 @@ export interface InboxAttendanceData {
 export default function InboxAttendance({ data }: { data: InboxAttendanceData }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [workType, setWorkType] = useState<'office' | 'remote' | 'field'>('office');
+  const [workType, setWorkType] = useState<WorkType>('office');
 
-  const { policy, today, weekly } = data;
+  const { today, weekly } = data;
   const isWorking = !!today?.session_start_at;   // 현재 열린 세션 = 근무 중
   const hasStarted = !!today?.clock_in_at;        // 오늘 한 번이라도 출근함
+  const limit = weekly.weeklyMaxMinutes;
 
   function handleClockIn() {
     startTransition(async () => {
@@ -56,82 +59,68 @@ export default function InboxAttendance({ data }: { data: InboxAttendanceData })
     });
   }
 
+  let status = '출근 전';
+  let detail = '근무 장소를 고르고 출근을 누르세요';
+  if (today && isWorking) {
+    status = '근무 중';
+    detail = `${fmtTime(today.clock_in_at)} 출근, ${WORK_TYPE_LABEL[today.work_type]}`;
+  } else if (today && hasStarted) {
+    status = '퇴근함';
+    detail = `${fmtTime(today.clock_in_at)}~${fmtTime(today.clock_out_at)}, ${fmtMinutes(today.worked_minutes)} 근무`;
+  }
+
   return (
-    <div className="rounded-xl border bg-white p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* 왼쪽: 오늘 상태 */}
-        <div className="flex items-center gap-3">
-          <div className={cn(
-            'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full',
-            isWorking ? 'bg-emerald-100 text-emerald-600' : 'bg-gray-100 text-gray-500',
-          )}>
-            <Clock size={22} />
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold text-gray-900">
-              오늘 {dayjs().format('M월 D일')} ({DAY_LABELS[dayjs().day()]})
-            </p>
-            <p className="text-sm text-gray-500">
-              {!hasStarted && '아직 출근 전입니다'}
-              {hasStarted && (
-                <>
-                  출근 {dayjs(today!.clock_in_at!).format('HH:mm')}
-                  {isWorking
-                    ? <> · 근무 중 ({WORK_TYPE_LABEL[today!.work_type]})</>
-                    : <> · 퇴근 {dayjs(today!.clock_out_at!).format('HH:mm')} · 근무 {fmtMinutes(today!.worked_minutes)}</>}
-                </>
-              )}
-            </p>
-          </div>
+    <section aria-label="내 근태" className="rounded-xl bg-white/10 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold">{status}</p>
+          <p className="mt-0.5 text-[13px] break-keep text-blue-100">{detail}</p>
         </div>
-
-        {/* 오른쪽: 출퇴근 액션 — 근무 중이면 퇴근, 아니면 출근/재출근 */}
-        <div className="flex items-center gap-2">
-          {isWorking ? (
-            <Button onClick={handleClockOut} disabled={isPending} variant="outline" className="h-10 px-5">
-              <LogOut size={16} className="mr-1.5" /> 퇴근
-            </Button>
-          ) : (
-            <>
-              <Select value={workType} onValueChange={(v) => setWorkType(v as typeof workType)}>
-                <SelectTrigger className="h-10 w-[96px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="office">사무실</SelectItem>
-                  <SelectItem value="remote">재택</SelectItem>
-                  <SelectItem value="field">외근</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button onClick={handleClockIn} disabled={isPending} className="h-10 px-5">
-                {hasStarted
-                  ? <><RotateCcw size={16} className="mr-1.5" /> 재출근</>
-                  : <><LogIn size={16} className="mr-1.5" /> 출근</>}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* 하단: 이번주 집계 + 상세 링크 */}
-      <div className="mt-3 flex items-center justify-between border-t pt-3">
-        <p className="text-xs text-gray-500">
-          이번주 <b className="text-gray-800">{fmtMinutes(weekly.totalMinutes)}</b>
-          {weekly.weeklyMaxMinutes != null && (
-            weekly.overLimit ? (
-              <span className="ml-2 inline-flex items-center gap-0.5 font-medium text-amber-600">
-                <AlertTriangle size={12} /> 임계 {fmtMinutes(weekly.weeklyMaxMinutes)} 초과
-              </span>
-            ) : (
-              <span className="ml-2 text-gray-400">/ 임계 {fmtMinutes(weekly.weeklyMaxMinutes)} 이내</span>
-            )
-          )}
-        </p>
         <button
-          onClick={() => router.push('/attendance')}
-          className="inline-flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-800"
+          type="button"
+          onClick={isWorking ? handleClockOut : handleClockIn}
+          disabled={isPending}
+          className="h-11 flex-shrink-0 rounded-lg bg-white px-5 text-sm font-semibold text-primary transition-colors hover:bg-blue-50 disabled:opacity-60"
         >
-          내 근태 <ChevronRight size={13} />
+          {isWorking ? '퇴근' : hasStarted ? '재출근' : '출근'}
         </button>
       </div>
-    </div>
+
+      {!isWorking && (
+        <div role="group" aria-label="근무 장소" className="mt-3 flex rounded-lg bg-black/20 p-1">
+          {WORK_TYPES.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={workType === key}
+              onClick={() => setWorkType(key)}
+              className={cn(
+                'min-h-11 flex-1 rounded-md text-[13px] font-medium transition-colors md:min-h-8',
+                workType === key ? 'bg-white text-primary' : 'text-blue-100 hover:text-white',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 flex items-baseline justify-between gap-3 text-[13px] text-blue-100">
+        <p>
+          이번 주 <span className="font-semibold text-white">{fmtMinutes(weekly.totalMinutes)}</span>
+          {limit != null && ` / ${fmtMinutes(limit)}`}
+        </p>
+        <Link href="/attendance" className="-my-3 flex-shrink-0 py-3 transition-colors hover:text-white">내 근태</Link>
+      </div>
+      {limit != null && limit > 0 && (
+        <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15">
+          <div
+            className={cn('h-full rounded-full', weekly.overLimit ? 'bg-amber-400' : 'bg-sky-400')}
+            style={{ width: `${Math.min(100, (weekly.totalMinutes / limit) * 100)}%` }}
+          />
+        </div>
+      )}
+      {weekly.overLimit && <p className="mt-2 text-[13px] font-medium text-amber-300">설정한 주간 기준 시간을 넘었습니다</p>}
+    </section>
   );
 }

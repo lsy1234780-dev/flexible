@@ -14,7 +14,7 @@ const BRAND_NAME = process.env.EMAIL_BRAND_NAME ?? 'B2B 협력사 포털';
 // ── 조회 ──
 
 export async function getAdminOrders() {
-  if (process.env.PREVIEW_MODE === 'true') return Object.values(PREVIEW_ORDERS);
+  if (process.env.PREVIEW_MODE === 'true') return [...(await import('@/lib/previewSales')).previewNewOrders(), ...Object.values(PREVIEW_ORDERS)];
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('orders')
@@ -46,7 +46,7 @@ function makePreviewOrder(id: string) {
 }
 
 export async function getAdminOrder(slug: string) {
-  if (process.env.PREVIEW_MODE === 'true') return makePreviewOrder(slug);
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).findPreviewOrder(slug) ?? makePreviewOrder(slug);
   const supabase = await createClient();
   const query = supabase
     .from('orders')
@@ -398,7 +398,7 @@ export async function cancelOrder(id: string) {
 // ── CRM 로그 조회 ──
 
 export async function getCompanyCrmLogs(companyId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewCrmLogs(companyId);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('crm_logs')

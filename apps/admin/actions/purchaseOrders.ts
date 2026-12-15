@@ -102,8 +102,7 @@ export interface UpdatePurchaseOrderInput {
 
 export async function getPurchaseOrders() {
   if (process.env.PREVIEW_MODE === 'true') {
-    const { PREVIEW_PURCHASE_ORDERS } = await import('@/lib/previewData');
-    return PREVIEW_PURCHASE_ORDERS as unknown as PurchaseOrder[];
+    return (await import('@/lib/previewSales')).previewPurchaseOrders() as unknown as PurchaseOrder[];
   }
   const supabase = await createClient();
 
@@ -134,7 +133,7 @@ export async function getPurchaseOrders() {
 // ── 상세 조회 ──
 
 export async function getPurchaseOrderDetail(id: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewPurchaseOrder(id) as unknown as PurchaseOrder | null;
   const supabase = await createClient();
 
   const { data, error } = await supabase

@@ -8,7 +8,7 @@ import { revalidatePath } from 'next/cache';
 
 // 출고건 상세 (시리얼 배정 패널용)
 export async function getShipmentDetail(orderId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewShipmentDetail(orderId);
   const supabase = await createClient();
 
   const { data: order } = await supabase
@@ -33,7 +33,7 @@ export async function getAvailableSerials(
   productId: string,
   limit = 100,
 ) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewAvailableSerials(productId);
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -425,7 +425,7 @@ export async function unassignSerial(
 
 // 출고건의 배정된 시리얼 목록 조회
 export async function getShipmentSerials(shipmentId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewShipmentSerials();
   const supabase = await createClient();
 
   const { data, error } = await supabase

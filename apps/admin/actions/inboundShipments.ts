@@ -140,7 +140,7 @@ export async function getInboundShipmentCounts() {
 // ── 상세 조회 ──
 
 export async function getInboundShipmentDetail(id: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewInboundShipment(id);
   const supabase = await createClient();
 
   const { data, error } = await supabase

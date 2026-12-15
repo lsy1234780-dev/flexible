@@ -26,7 +26,7 @@ export async function getQuotations() {
 }
 
 export async function getQuotation(id: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewQuotation(id);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('quotations')

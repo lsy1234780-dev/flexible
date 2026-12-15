@@ -32,8 +32,7 @@ export async function getCompanies() {
 
 export async function getCompany(id: string) {
   if (process.env.PREVIEW_MODE === 'true') {
-    const { PREVIEW_COMPANIES } = await import('@/lib/previewData');
-    return PREVIEW_COMPANIES.find((c) => c.id === id) ?? null;
+    return (await import('@/lib/previewSales')).previewCompany(id);
   }
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -46,7 +45,7 @@ export async function getCompany(id: string) {
 }
 
 export async function getCompanyProducts(companyId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewCompanyProducts(companyId);
   const supabase = await createClient();
 
   // 전체 제품 목록
@@ -153,7 +152,7 @@ export async function createCompany(formData: FormData) {
 
 // 공급처 목록 조회 (발주 시 선택용)
 export async function getSuppliers() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewSuppliers();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('companies')
@@ -226,7 +225,7 @@ export async function updateCompany(
 
 // 업체별 거래 이력 조회 (발주=사입 + 수주=판매)
 export async function getCompanyTransactions(companyId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSales')).previewCompanyTransactions(companyId);
   const supabase = await createClient();
 
   // 수주 (판매) — orders.company_id

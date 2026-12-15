@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Plus, Trash2, ArrowLeft, Eye, Save, Download, Printer } from 'lucide-react';
+import { Plus, Trash2, Eye, Save, Download, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { createQuotation } from '@/actions/quotations';
 import { getCompanyProductPrices } from '@/actions/companies';
 import type { Company, Product } from '@/types/database';
+import DetailHeader from '@/components/DetailHeader';
+import { Segmented } from '@/components/ui/segmented';
+import { cn } from '@/lib/utils';
 
 interface Props {
   companies: Company[];
@@ -47,6 +50,7 @@ export default function NewQuotationClient({ companies, products, demoMode = fal
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [mobileView, setMobileView] = useState<'form' | 'preview'>('form');
 
   async function handleCompanyChange(id: string) {
     setCompanyId(id);
@@ -164,6 +168,7 @@ export default function NewQuotationClient({ companies, products, demoMode = fal
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setLoadingPreview(true);
+    setMobileView('preview');
 
     try {
       const res = await fetch('/api/quotations/preview', {
@@ -214,15 +219,19 @@ export default function NewQuotationClient({ companies, products, demoMode = fal
     : products;
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] gap-0">
+    <div className="flex flex-col lg:h-[calc(100vh-3rem)] lg:flex-row lg:gap-5">
+      {/* 좁은 화면에서는 입력과 미리보기를 번갈아 본다 */}
+      <div className="mb-4 lg:hidden">
+        <Segmented
+          label="견적서 작성 화면"
+          value={mobileView}
+          onChange={setMobileView}
+          options={[['form', '입력'], ['preview', '미리보기']]}
+        />
+      </div>
       {/* ── 왼쪽: 입력 폼 ─────────────────────────── */}
-      <div className="w-1/2 overflow-y-auto p-4 space-y-4 border-r">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => router.push('/quotations')}>
-            <ArrowLeft size={18} />
-          </Button>
-          <h1 className="text-xl font-bold">견적서 작성</h1>
-        </div>
+      <div className={cn('space-y-4 lg:block lg:w-1/2 lg:overflow-y-auto lg:p-1', mobileView !== 'form' && 'hidden')}>
+        <DetailHeader backHref="/quotations" backLabel="견적서" title="견적서 작성" />
 
         {/* 업체 선택 */}
         <Card>
@@ -457,7 +466,7 @@ export default function NewQuotationClient({ companies, products, demoMode = fal
       </div>
 
       {/* ── 오른쪽: PDF 미리보기 ─────────────────── */}
-      <div className="w-1/2 flex flex-col bg-gray-100">
+      <div className={cn('h-[calc(100dvh-11rem)] flex-col overflow-hidden rounded-xl border bg-[#e6eaf2] lg:flex lg:h-auto lg:w-1/2', mobileView === 'preview' ? 'flex' : 'hidden')}>
         <div className="flex items-center justify-between px-4 py-2 bg-white border-b">
           <span className="text-sm font-medium text-gray-600">PDF 미리보기</span>
           <div className="flex gap-2">
@@ -472,7 +481,7 @@ export default function NewQuotationClient({ companies, products, demoMode = fal
 
         <div className="flex-1 relative">
           {loadingPreview && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#e6eaf2]">
               <p className="text-sm text-gray-400">PDF 생성 중...</p>
             </div>
           )}

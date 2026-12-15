@@ -28,7 +28,7 @@ function WarrantyDetailBadge({ shippedAt }: { shippedAt: string | null }) {
   }
   const isNear = (daysLeft ?? 999) <= 30;
   return (
-    <Badge variant={isNear ? 'outline' : 'default'} className={isNear ? 'border-amber-400 text-amber-600' : 'bg-green-600'}>
+    <Badge variant={isNear ? 'warning' : 'success'}>
       <ShieldCheck size={12} className="mr-1" />
       무상보증 · {daysLeft}일 남음
     </Badge>

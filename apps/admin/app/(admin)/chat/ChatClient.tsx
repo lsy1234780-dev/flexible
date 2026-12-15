@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
-import { Plus, Hash, User, X, Bell, BellOff, AtSign as AtSignIcon, PanelRight, Search as SearchIcon } from 'lucide-react';
+import { ArrowLeft, Plus, Hash, User, X, Bell, BellOff, AtSign as AtSignIcon, PanelRight, Search as SearchIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import type { RealtimeChannel } from '@supabase/supabase-js';
@@ -22,6 +22,7 @@ import { MessageItem, Composer, ContextPanel, type Message, type Mention, type Q
 import { PresenceBadge, MyStatusControl } from '@/components/chat/Presence';
 import { getPresenceMap, type PresenceMap, type PresenceInfo } from '@/actions/presence';
 import type { Channel } from './page';
+import EmptyState from '@/components/EmptyState';
 
 interface Member { user_id: string; name: string; email: string; department: string | null }
 
@@ -51,6 +52,12 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
   const [forwardState, setForwardState] = useState<{ msg: Message; coords: { left: number; top: number } } | null>(null);
   const [composerQuote, setComposerQuote] = useState<QuotedMessage | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
+  // 휴대폰에서는 목록과 대화를 한 화면씩 본다 (링크로 채널을 지정해 들어오면 바로 대화)
+  const [mobileListOpen, setMobileListOpen] = useState(!initialChannelId);
+  const openChannel = useCallback((id: string) => {
+    setActiveId(id);
+    setMobileListOpen(false);
+  }, []);
   const [presence, setPresence] = useState<PresenceMap>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   // 스크롤 의도: initial=맨 아래로, append=바닥 근처였으면 따라가기, prepend=보던 위치 유지
@@ -334,14 +341,14 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
     const result = await createChannel(name);
     if (result?.error) { toast.error(result.error); return; }
     await refreshChannels();
-    if (result.id) setActiveId(result.id);
+    if (result.id) openChannel(result.id);
   }
 
   async function handleStartDM(userId: string) {
     const result = await startDirectMessage(userId);
     if (result?.error) { toast.error(result.error); return; }
     await refreshChannels();
-    if (result.id) setActiveId(result.id);
+    if (result.id) openChannel(result.id);
   }
 
   function handleForwardClick(msg: Message, rect: DOMRect) {
@@ -363,7 +370,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
     const result = await startDirectMessage(userId);
     if (result?.error) { toast.error(result.error); return; }
     await refreshChannels();
-    if (result.id) setActiveId(result.id);
+    if (result.id) openChannel(result.id);
     setComposerQuote(quote);
   }
 
@@ -374,9 +381,9 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
   const threadReplies = threadParent ? messages.filter((m) => m.reply_to === threadParent) : [];
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] -m-4 md:-m-6">
+    <div className="relative -m-4 flex h-[calc(100dvh-3.5rem)] bg-white md:m-0 md:h-[calc(100vh-3rem)] md:rounded-2xl md:shadow-sm">
       {/* 사이드바 */}
-      <aside className="w-56 flex-shrink-0 border-r bg-gray-50 flex flex-col">
+      <aside className={cn('w-full flex-shrink-0 flex-col bg-[#f7f9fc] md:flex md:w-64 md:rounded-l-2xl md:border-r', mobileListOpen ? 'flex' : 'hidden')}>
         {/* 상단: 멘션 알림 */}
         <div className="relative flex items-center justify-between border-b px-3 h-11">
           <span className="flex items-center gap-1.5 min-w-0">
@@ -400,7 +407,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
           {mentionsOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMentionsOpen(false)} />
-              <div className="absolute right-2 top-10 z-20 w-72 rounded-lg border bg-white shadow-xl">
+              <div className="absolute right-2 top-10 z-20 w-72 md:right-auto md:left-2 rounded-lg border bg-white shadow-xl">
                 <div className="flex items-center gap-1.5 border-b px-3 py-2 text-xs font-semibold text-gray-600">
                   <AtSignIcon size={13} /> 나를 멘션
                 </div>
@@ -409,7 +416,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
                   {mentions.map((mn) => (
                     <button
                       key={mn.message_id}
-                      onClick={() => { if (mn.channel_id) setActiveId(mn.channel_id); setMentionsOpen(false); }}
+                      onClick={() => { if (mn.channel_id) openChannel(mn.channel_id); setMentionsOpen(false); }}
                       className={cn('block w-full border-b px-3 py-2 text-left last:border-0 hover:bg-gray-50', mn.is_unread && 'bg-blue-50/50')}
                     >
                       <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
@@ -455,7 +462,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
                 {searchResults.map((r) => (
                   <button
                     key={r.id}
-                    onClick={() => { setActiveId(r.channel_id); setSearchQ(''); }}
+                    onClick={() => { openChannel(r.channel_id); setSearchQ(''); }}
                     className="block w-full rounded px-2 py-1.5 text-left hover:bg-gray-200"
                   >
                     <span className="flex items-center gap-1 text-[11px] text-gray-400">
@@ -483,7 +490,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
             </div>
             <div className="space-y-0.5">
               {publicChannels.map((c) => (
-                <ChannelRow key={c.id} c={c} active={activeId === c.id} onClick={() => setActiveId(c.id)} icon={<Hash size={14} className="flex-shrink-0 opacity-60" />} />
+                <ChannelRow key={c.id} c={c} active={activeId === c.id} onClick={() => openChannel(c.id)} icon={<Hash size={14} className="flex-shrink-0 opacity-60" />} />
               ))}
               {publicChannels.length === 0 && <p className="px-2 py-2 text-xs text-gray-400">채널 없음</p>}
             </div>
@@ -498,7 +505,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
             <div className="space-y-0.5">
               {dms.map((c) => (
                 <ChannelRow
-                  key={c.id} c={c} active={activeId === c.id} onClick={() => setActiveId(c.id)}
+                  key={c.id} c={c} active={activeId === c.id} onClick={() => openChannel(c.id)}
                   icon={<User size={14} className="flex-shrink-0 opacity-60" />}
                   badge={c.partner_id ? presence[c.partner_id] : null}
                   online={c.partner_id ? onlineIds.has(c.partner_id) : false}
@@ -512,8 +519,16 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
       </aside>
 
       {/* 메시지 영역 */}
-      <section className="flex-1 flex flex-col min-w-0">
+      <section className={cn('min-w-0 flex-1 flex-col md:flex', mobileListOpen ? 'hidden' : 'flex')}>
         <div className="flex items-center gap-1.5 px-4 h-12 border-b">
+          <button
+            type="button"
+            onClick={() => setMobileListOpen(true)}
+            aria-label="대화 목록으로"
+            className="-ml-3 flex h-11 w-11 items-center justify-center text-gray-600 md:hidden"
+          >
+            <ArrowLeft size={18} />
+          </button>
           {active?.kind === 'dm' ? <User size={16} className="text-gray-400" /> : <Hash size={16} className="text-gray-400" />}
           <span className="font-semibold text-gray-900">{active ? channelLabel(active) : '채널 선택'}</span>
           {active?.kind === 'dm' && active.partner_id && (
@@ -542,7 +557,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
           </button>
         </div>
 
-        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+        <div ref={scrollRef} onScroll={handleScroll} className={cn('space-y-3 overflow-y-auto px-4 py-3', activeId ? 'flex-1' : 'hidden')}>
           {hasMore && (
             <p className="py-1 text-center text-[11px] text-gray-300">↑ 위로 스크롤하면 이전 메시지를 불러옵니다</p>
           )}
@@ -561,10 +576,17 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
             />
           ))}
           {topLevel.length === 0 && activeId && (
-            <p className="text-center text-sm text-gray-400 pt-8">첫 메시지를 남겨보세요.</p>
+            <EmptyState title="아직 메시지가 없습니다" description="첫 메시지를 남겨보세요." />
           )}
         </div>
 
+        {!activeId && (
+          <EmptyState
+            className="flex-1"
+            title="대화를 시작해 보세요"
+            description="왼쪽 목록에서 채널을 고르거나, 채널 옆 + 버튼으로 새로 만들 수 있습니다."
+          />
+        )}
         {typingNames.length > 0 && (
           <p className="px-4 pb-0.5 text-[11px] text-gray-400">
             {typingNames.join(', ')} 입력 중<span className="animate-pulse">…</span>
@@ -604,18 +626,19 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
       <aside
         className={cn(
           'flex-shrink-0 overflow-hidden bg-white flex flex-col transition-[width] duration-200 ease-out',
-          threadMsg ? 'w-96 border-l' : 'w-0 border-l-0',
+          threadMsg ? 'absolute inset-0 z-30 w-full md:static md:w-96 md:border-l' : 'w-0 border-l-0',
+          'md:rounded-r-2xl',
         )}
       >
         {threadMsg && (
           <>
-            <div className="flex w-96 items-center justify-between px-4 h-12 border-b flex-shrink-0">
+            <div className="flex w-full md:w-96 items-center justify-between px-4 h-12 border-b flex-shrink-0">
               <span className="text-sm font-semibold text-gray-700">스레드</span>
               <button onClick={() => setThreadParent(null)} className="p-1 text-gray-400 hover:text-gray-700">
                 <X size={16} />
               </button>
             </div>
-            <div className="w-96 flex-1 overflow-y-auto px-4 py-3 space-y-3">
+            <div className="w-full md:w-96 flex-1 overflow-y-auto px-4 py-3 space-y-3">
               <MessageItem m={threadMsg} meId={meId} meName={meName} onReact={handleReact} onJump={jump} presence={authorPresence(threadMsg)} />
               {threadReplies.length > 0 && (
                 <div className="flex items-center gap-2 text-[11px] text-gray-400">
@@ -629,7 +652,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
                 </div>
               ))}
             </div>
-            <div className="w-96 flex-shrink-0">
+            <div className="w-full md:w-96 flex-shrink-0">
               <Composer channelId={activeId!} placeholder="답글 남기기…" onSend={(body, mentions, attachments) => handleSend(body, mentions, attachments, threadMsg.id)} onTyping={sendTyping} />
             </div>
           </>

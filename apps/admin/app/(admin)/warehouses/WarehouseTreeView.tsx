@@ -27,6 +27,7 @@ import {
 import { getProductsForReceiving } from '@/actions/receiving';
 import { getChildType, getLocationTypeLabel } from '@/lib/warehouseUtils';
 import type { Warehouse, WarehouseLocation } from '@/types/database';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 // ── 상수 ──
 
@@ -163,8 +164,8 @@ export default function WarehouseTreeView({ warehouses, onWarehousesChange }: Pr
     });
   };
 
-  const handleWhDelete = (wh: Warehouse) => {
-    if (!confirm(`"${wh.name}" 창고를 삭제하시겠습니까?`)) return;
+  const handleWhDelete = async (wh: Warehouse) => {
+    if (!await confirmDialog(`"${wh.name}" 창고를 삭제하시겠습니까?`)) return;
     startTransition(async () => {
       const result = await deleteWarehouse(wh.id);
       if (result.error) { toast.error(result.error); return; }
@@ -220,8 +221,8 @@ export default function WarehouseTreeView({ warehouses, onWarehousesChange }: Pr
     });
   };
 
-  const handleLocDelete = (loc: WarehouseLocation) => {
-    if (!confirm(`"${loc.name}" (${loc.code})을 삭제하시겠습니까?`)) return;
+  const handleLocDelete = async (loc: WarehouseLocation) => {
+    if (!await confirmDialog(`"${loc.name}" (${loc.code})을 삭제하시겠습니까?`)) return;
     if (!selectedWarehouseId) return;
     startTransition(async () => {
       const result = await deleteLocation(loc.id);
@@ -249,9 +250,9 @@ export default function WarehouseTreeView({ warehouses, onWarehousesChange }: Pr
   return (
     <div className="space-y-4">
       {/* ── 상단: 좌측 창고목록 + 우측 트리 ── */}
-      <div className="flex gap-4 min-h-[320px]">
+      <div className="flex flex-col gap-4 md:min-h-[320px] md:flex-row">
         {/* 좌측: 창고 목록 */}
-        <Card className="w-56 shrink-0 flex flex-col">
+        <Card className="flex shrink-0 flex-col md:w-56">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm">창고</CardTitle>
@@ -292,7 +293,7 @@ export default function WarehouseTreeView({ warehouses, onWarehousesChange }: Pr
         </Card>
 
         {/* 우측: 트리 그래프 */}
-        <Card className="flex-1 flex flex-col overflow-hidden">
+        <Card className="flex min-h-[220px] min-w-0 flex-1 flex-col overflow-hidden">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm">
@@ -315,7 +316,7 @@ export default function WarehouseTreeView({ warehouses, onWarehousesChange }: Pr
           <CardContent className="flex-1 overflow-auto p-4">
             {!selectedWarehouse ? (
               <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-                좌측에서 창고를 선택하세요
+                목록에서 창고를 선택하세요
               </div>
             ) : tree.length === 0 ? (
               <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -603,10 +604,10 @@ function WarehouseDetailPanel({
 }) {
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           <WarehouseIcon size={20} className="text-gray-500" />
-          <h3 className="text-lg font-semibold">{warehouse.name}</h3>
+          <h3 className="text-lg font-semibold break-keep">{warehouse.name}</h3>
           <Badge variant="outline" className="font-mono">{warehouse.code}</Badge>
           <Badge variant={warehouse.is_active ? 'default' : 'secondary'}>
             {warehouse.is_active ? '운영중' : '비운영'}
@@ -650,10 +651,10 @@ function LocationDetailPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           <Icon size={20} className="text-gray-500" />
-          <h3 className="text-lg font-semibold">{location.name}</h3>
+          <h3 className="text-lg font-semibold break-keep">{location.name}</h3>
           <Badge variant="outline" className="font-mono">{location.code}</Badge>
           <Badge variant="secondary">{getLocationTypeLabel(location.type)}</Badge>
         </div>

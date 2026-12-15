@@ -44,7 +44,7 @@ export default function HistoryClient({ history }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">처리 이력</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-white">처리 이력</h1>
       </div>
 
       {/* 검색 및 필터 */}

@@ -72,7 +72,7 @@ function WarrantyBadge({ row }: { row: Row }) {
   return (
     <div className="flex items-center gap-1">
       <ShieldCheck size={13} className={isNear ? 'text-amber-500' : 'text-green-500'} />
-      <Badge variant={isNear ? 'outline' : 'default'} className={`text-xs ${isNear ? 'border-amber-400 text-amber-600' : 'bg-green-600'}`}>
+      <Badge variant={isNear ? 'warning' : 'success'}>
         무상보증 대상
       </Badge>
       <span className="text-xs text-gray-500 ml-1">{daysLeft}일 남음</span>

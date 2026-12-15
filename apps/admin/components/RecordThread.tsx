@@ -46,7 +46,7 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [backlinks, setBacklinks] = useState<RecordMention[]>([]);
   const [me, setMe] = useState<{ id: string | null; name: string }>({ id: null, name: '나' });
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
 
   // 시간순 통합 타임라인: 이 레코드 전용 스레드 + 다른 채널에서의 언급을 하나로 정렬
   type TimelineItem =
@@ -97,7 +97,9 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
   }, [chatEnabled, channelId, loadThread]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'nearest' });
+    // scrollIntoView는 페이지 전체까지 끌어내리므로 대화 상자 안에서만 맨 아래로
+    const box = timelineRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [timeline.length]);
 
   if (!chatEnabled) return null;
@@ -134,7 +136,7 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
 
       {/* 통합 타임라인: 이 레코드 전용 스레드 + 다른 채널에서의 언급을 하나로 */}
       <div className="rounded-lg border bg-white">
-        <div className="max-h-96 overflow-y-auto px-4 py-3">
+        <div ref={timelineRef} className="max-h-96 overflow-y-auto px-4 py-3">
           {!isLoaded && <p className="py-2 text-xs text-gray-400">불러오는 중…</p>}
           {isLoaded && timeline.length === 0 && (
             <p className="py-2 text-xs text-gray-400">
@@ -169,7 +171,6 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
               </button>
             ))}
           </div>
-          <div ref={bottomRef} />
         </div>
 
         {/* 컴포저 — 채널 없어도 입력 가능(첫 메시지 시점에 채널 생성) */}

@@ -13,6 +13,7 @@ import { getAllShippedItems, getShippedFilterOptions } from '@/actions/products'
 import ShippedItemDetailModal from '@/components/ShippedItemDetailModal';
 import Link from 'next/link';
 import dayjs from 'dayjs';
+import { Segmented } from '@/components/ui/segmented';
 
 type ShippedItem = Awaited<ReturnType<typeof getAllShippedItems>>['items'][number];
 type WarrantyStatus = 'valid' | 'expired' | 'unknown';
@@ -81,7 +82,7 @@ function WarrantyBadge({ row }: { row: Row }) {
   return (
     <div className="flex items-center gap-1">
       <ShieldCheck size={13} className={isNear ? 'text-amber-500' : 'text-green-500'} />
-      <Badge variant={isNear ? 'outline' : 'default'} className={`text-xs ${isNear ? 'border-amber-400 text-amber-600' : 'bg-green-600'}`}>
+      <Badge variant={isNear ? 'warning' : 'success'}>
         무상보증
       </Badge>
       <span className="text-xs text-gray-500">{daysLeft}일 남음</span>
@@ -287,21 +288,12 @@ export default function WarrantyClient() {
         </Select>
 
         {/* 보증상태 */}
-        <div className="flex rounded-md border overflow-hidden h-9">
-          {([['all', '전체'], ['valid', '보증중'], ['expired', '만료']] as const).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setWarrantyFilter(key)}
-              className={`px-3 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                warrantyFilter === key
-                  ? key === 'expired' ? 'bg-red-600 text-white' : 'bg-primary text-white'
-                  : 'bg-white text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="보증 상태"
+          value={warrantyFilter}
+          onChange={setWarrantyFilter}
+          options={[['all', '전체'], ['valid', '보증중'], ['expired', '만료']]}
+        />
 
         {/* 검색 */}
         <form onSubmit={handleSearch} className="relative flex-1 min-w-[200px]">

@@ -635,7 +635,7 @@ export function ContextPanel({ messages, onClose }: ContextPanelProps) {
   };
 
   return (
-    <aside className="w-72 flex-shrink-0 border-l flex flex-col bg-white">
+    <aside className="absolute inset-0 z-30 flex flex-shrink-0 flex-col bg-white md:static md:w-72 md:rounded-r-2xl md:border-l">
       <div className="flex items-center justify-between px-4 h-12 border-b">
         <span className="text-sm font-semibold text-gray-700">이 대화의 맥락</span>
         <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-700">

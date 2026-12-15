@@ -18,6 +18,7 @@ import { useGlobalSearch } from '@/lib/globalSearchStore';
 import { useChatWidget } from '@/lib/chatWidgetStore';
 import type { UserRole, MenuAccessRule } from '@/lib/roles';
 import type { NavGroup } from '@/lib/navGroups';
+import { confirmDialog } from '@/lib/confirmDialog';
 
 interface Props {
   role: UserRole;
@@ -43,8 +44,8 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
   const navRef = useRef<HTMLElement>(null);
   const tabRef = useRef<HTMLSpanElement>(null);
 
-  function handleSignOut() {
-    if (!confirm('로그아웃하시겠습니까?')) return;
+  async function handleSignOut() {
+    if (!await confirmDialog('로그아웃하시겠습니까?')) return;
     startTransition(() => signOut());
   }
 
@@ -105,6 +106,18 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
     observer.observe(nav);
     return () => observer.disconnect();
   }, [activeItem?.href, sidebarCollapsed, navGroups]);
+
+  // 아래쪽 메뉴로 들어왔을 때 현재 위치가 가려져 있으면 보이는 곳까지 스크롤
+  useLayoutEffect(() => {
+    const scroller = navRef.current?.parentElement;
+    const link = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!scroller || !link) return;
+    const margin = 24;
+    const top = link.offsetTop - margin;
+    const bottom = link.offsetTop + link.offsetHeight + margin;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (bottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = bottom - scroller.clientHeight;
+  }, [activeItem?.href, sidebarCollapsed]);
 
   function toggleGroup(label: string) {
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }));

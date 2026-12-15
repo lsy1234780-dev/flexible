@@ -17,7 +17,7 @@ import {
   getMentionCandidates, getMentionCategories, uploadChatFile, getChatEntityDetails,
   type MentionInput, type AttachmentInput, type EntityDetail,
 } from '@/actions/chat';
-import { ENTITY_CHIP, ENTITY_LABEL } from '@/lib/entityLink';
+import { entityChipClass, ENTITY_LABEL } from '@/lib/entityLink';
 import { PresenceBadge } from '@/components/chat/Presence';
 import ChatAvatar from '@/components/chat/ChatAvatar';
 import type { PresenceInfo } from '@/actions/presence';
@@ -165,7 +165,7 @@ export function MessageItem({ m, meId, meName, onReact, onJump, onOpenThread, on
               <button
                 key={i}
                 onClick={() => onJump(mn.entity_type, mn.entity_id)}
-                className={cn('inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors hover:bg-[#dbe5f8] sm:min-h-7', ENTITY_CHIP)}
+                className={cn('inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium transition-colors sm:min-h-7', entityChipClass(mn.entity_type))}
                 title={`${ENTITY_LABEL[mn.entity_type] ?? mn.entity_type} 보기`}
               >
                 <span className="flex-shrink-0 font-normal opacity-75">{ENTITY_LABEL[mn.entity_type] ?? mn.entity_type}</span>
@@ -433,7 +433,7 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
       {pending.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1">
           {pending.map((m, i) => (
-            <span key={i} className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md pl-2.5 text-[13px] font-medium', ENTITY_CHIP)}>
+            <span key={i} className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md border pl-2.5 text-[13px] font-medium', entityChipClass(m.entity_type))}>
               <span className="flex-shrink-0 font-normal opacity-75">{ENTITY_LABEL[m.entity_type] ?? m.entity_type}</span>
               <span className="truncate">{m.label}</span>
               <button type="button" aria-label={`${m.label} 빼기`} onClick={() => setPending((prev) => prev.filter((_, j) => j !== i))} className="flex h-11 w-11 flex-shrink-0 items-center justify-center hover:opacity-70 sm:h-7 sm:w-7">
@@ -482,7 +482,7 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
                   onClick={() => selectCategory(cat)}
                   className={cn('flex h-11 w-full items-center rounded-md px-2.5 text-left text-sm text-gray-800 sm:h-9', highlightedCat === i ? 'bg-[#eef2f9]' : 'hover:bg-[#f5f7fb]')}
                 >
-                  {cat.label}
+                  <span className={cn('rounded-md border px-2 py-0.5 text-[13px] font-medium', entityChipClass(cat.type))}>{cat.label}</span>
                 </button>
               ))}
               {categories && filteredCats.length === 0 && (
@@ -496,6 +496,7 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
                 <button type="button" aria-label="종류 다시 고르기" onClick={() => { setActiveCat(null); setHighlightedItem(-1); }} className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-gray-500 hover:text-gray-900">
                   <ChevronLeft size={16} />
                 </button>
+                <span className={cn('mr-2 flex-shrink-0 rounded-md border px-2 py-0.5 text-[13px] font-medium', entityChipClass(activeCat.type))}>{activeCat.label}</span>
                 <input
                   autoFocus
                   value={query}

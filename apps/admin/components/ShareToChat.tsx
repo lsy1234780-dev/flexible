@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Share2, Hash, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ENTITY_CHIP } from '@/lib/entityLink';
+import { entityChipClass } from '@/lib/entityLink';
 import ChatAvatar from '@/components/chat/ChatAvatar';
 import { useModuleEnabled } from '@/components/ModulesProvider';
 import { useChatWidget } from '@/lib/chatWidgetStore';
@@ -102,7 +102,7 @@ export default function ShareToChat({ entityType, entityId, label, className }: 
             </div>
 
             <div className="space-y-2 px-4 pt-1 pb-3">
-              <p className={cn('truncate rounded-md px-2.5 py-1.5 text-[13px] font-medium', ENTITY_CHIP)}>{label}</p>
+              <p className={cn('truncate rounded-md border px-2.5 py-1.5 text-[13px] font-medium', entityChipClass(entityType))}>{label}</p>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}

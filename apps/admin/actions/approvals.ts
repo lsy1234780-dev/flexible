@@ -42,6 +42,7 @@ export async function isApproved(entityType: string, entityId: string): Promise<
 
 // 이 레코드의 최신 승인 요청 상태 (UI 배지 표시용)
 export async function getApprovalStatus(entityType: string, entityId: string): Promise<Approval | null> {
+  if (process.env.PREVIEW_MODE === 'true') return entityType === 'expense' ? (await import('@/lib/previewExpenses')).previewExpenseApproval(entityId) : null;
   const supabase = await createClient();
   const { data } = await supabase
     .from('approvals')
@@ -148,6 +149,7 @@ export async function decideApproval(approvalId: string, decision: 'approved' | 
 
 // 내가 승인해야 할 대기 목록
 export async function getMyPendingApprovals(): Promise<Approval[]> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewLeaveApprovals();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];

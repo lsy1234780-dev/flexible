@@ -84,7 +84,7 @@ export async function isExpenseManagerAction(): Promise<boolean> {
 }
 
 export async function getExpenseManagers(): Promise<ExpenseManagerRow[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewExpenses')).previewManagers();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('expense_managers')
@@ -135,7 +135,7 @@ export async function revokeExpenseManager(userId: string) {
 // ─── 경비 항목 ───
 
 export async function getExpenseCategories(): Promise<ExpenseCategory[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewExpenses')).previewCategories();
   const supabase = await createClient();
 
   let { data, error } = await supabase.from('expense_categories').select('*').order('sort_order');
@@ -201,7 +201,7 @@ async function autoCloseOverdue() {
 // ─── 내 경비 ───
 
 export async function getMyClaims(): Promise<ExpenseClaim[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewExpenses')).previewMyClaims();
   await autoCloseOverdue();
   const supabase = await createClient();
   const me = await getCurrentUser();
@@ -215,7 +215,7 @@ export async function getMyClaims(): Promise<ExpenseClaim[]> {
 }
 
 export async function getClaim(id: string): Promise<{ claim: ExpenseClaim; items: ExpenseClaimItem[] } | null> {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewExpenses')).previewClaim(id);
   const supabase = await createClient();
   const [{ data: claim }, { data: items }] = await Promise.all([
     supabase.from('expense_claims').select('*').eq('id', id).maybeSingle(),
@@ -458,7 +458,7 @@ export interface FinanceData {
 }
 
 export async function getFinanceClaims(): Promise<FinanceData> {
-  if (process.env.PREVIEW_MODE === 'true') return { toPay: [], disputed: [], paid: [], corporate: [] };
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewExpenses')).previewFinance();
   await autoCloseOverdue();
   const supabase = await createClient();
 
@@ -628,7 +628,7 @@ export async function getMyExpenseFlow(): Promise<MyExpenseFlowItem[]> {
 // ─── 내 확인 대기 (인박스·내 경비 배너용) ───
 
 export async function getMyAwaitingConfirm(): Promise<ExpenseClaim[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewExpenses')).previewAwaitingConfirm();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];

@@ -103,7 +103,7 @@ export interface WorkspaceMember {
 }
 
 export async function getWorkspaceMembers(): Promise<WorkspaceMember[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewMembers();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('get_workspace_members');
   if (error) throw new Error(error.message);

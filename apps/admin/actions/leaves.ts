@@ -49,7 +49,7 @@ export interface LeaveBalance {
 // ─── 휴가 종류 ───
 
 export async function getLeaveTypes(): Promise<LeaveType[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewLeaveTypes();
   const supabase = await createClient();
 
   let { data, error } = await supabase.from('leave_types').select('*').order('sort_order');
@@ -218,7 +218,7 @@ export async function getMyLeaveRequests(year: number): Promise<LeaveRequest[]> 
 // ─── 연차 잔여 (granted 관리자 입력 − used 계산) ───
 
 export async function getMyLeaveBalance(year: number): Promise<LeaveBalance> {
-  if (process.env.PREVIEW_MODE === 'true') return { year, granted: 0, used: 0, remaining: 0 };
+  if (process.env.PREVIEW_MODE === 'true') return { year, granted: 15, used: 8.5, remaining: 6.5 };
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return { year, granted: 0, used: 0, remaining: 0 };
@@ -325,7 +325,7 @@ export interface TeamLeaveItem {
 
 // 기간과 겹치는 팀 휴가 (승인 + 대기). 부재 현황판·"그날 이미 김대리 연차" 충돌 표시 공용.
 export async function getTeamLeaves(from: string, to: string): Promise<TeamLeaveItem[]> {
-  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewTeamLeaves(from);
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewTeamLeaves(from).filter((l) => l.end_date >= from && l.start_date <= to);
   const supabase = await createClient();
   const { data } = await supabase
     .from('leave_requests')

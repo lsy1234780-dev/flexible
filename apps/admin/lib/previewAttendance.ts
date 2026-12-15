@@ -1,7 +1,9 @@
 // PREVIEW_MODE=true 일 때 쓰는 근태 예시 — 어느 달에 열어도 채워져 보이도록 오늘 기준으로 만든다
 import dayjs from 'dayjs';
 import type { AttendanceRecord, TeamMemberStatus, WorkTypeStatRow } from '@/actions/attendance';
-import type { LeaveRequest, TeamLeaveItem } from '@/actions/leaves';
+import type { Approval } from '@/actions/approvals';
+import type { WorkspaceMember } from '@/actions/chat';
+import type { LeaveRequest, LeaveType, TeamLeaveItem } from '@/actions/leaves';
 import type { OvertimeRequest, TeamOvertimeRow } from '@/actions/overtime';
 
 const MEMBERS = ['홍길동', '박서연', '이준호', '최민지', '정하늘'];
@@ -37,13 +39,36 @@ export function previewMonthRecords(year: number, month: number): AttendanceReco
     .map(recordOn);
 }
 
+const DEPARTMENTS = ['경영지원', '영업팀', '물류팀', '기술지원'];
+
+/** 나(홍길동)를 뺀 팀원 */
+export const previewMembers = (): WorkspaceMember[] => MEMBERS.slice(1).map((name, i) => ({
+  user_id: userId(i + 1), name, email: `member${i + 1}@flexible.test`, department: DEPARTMENTS[i],
+}));
+
+export const previewLeaveTypes = (): LeaveType[] => ([['연차', true, 1], ['오전 반차', true, 0.5], ['오후 반차', true, 0.5], ['병가', false, 1], ['경조사', false, 1]] as const)
+  .map(([name, deducts_annual, day_weight], i) => ({ id: `prev-type-${i + 1}`, name, deducts_annual, day_weight, sort_order: i }));
+
+export const previewLeaveApprovals = (): Approval[] => [{
+  id: 'prev-appr-leave-1', entity_type: 'leave', entity_id: 'prev-leave-x', entity_label: `박서연 연차 ${dayjs().add(6, 'day').format('M/D')}`, status: 'pending',
+  requested_by_name: '박서연', approver_id: 'preview', approver_name: '홍길동', note: '이사 때문에 하루 쉽니다', decision_note: null, decided_at: null,
+  created_at: dayjs().subtract(1, 'day').hour(16).minute(40).toISOString(),
+}];
+
 export function previewMyLeaves(): LeaveRequest[] {
-  const day = dayjs().date(4).format('YYYY-MM-DD');
-  return [{
-    id: 'prev-leave-1', user_id: userId(0), user_name: MEMBERS[0], leave_type_id: 'prev-type-1',
-    start_date: day, end_date: day, days: 1, reason: null, status: 'approved',
-    created_at: dayjs().startOf('month').toISOString(), leave_types: { name: '연차', deducts_annual: true },
-  }];
+  const make = (id: number, start: dayjs.Dayjs, days: number, type: string, status: LeaveRequest['status'], reason: string | null): LeaveRequest => ({
+    id: `prev-leave-${id}`, user_id: userId(0), user_name: MEMBERS[0], leave_type_id: 'prev-type-1',
+    start_date: start.format('YYYY-MM-DD'), end_date: start.add(Math.ceil(days) - 1, 'day').format('YYYY-MM-DD'), days, reason, status,
+    created_at: start.subtract(7, 'day').toISOString(), leave_types: { name: type, deducts_annual: type !== '병가' },
+  });
+  const today = dayjs();
+  return [
+    make(2, today.add(9, 'day'), 2, '연차', 'pending', '가족 여행'),
+    make(1, today.date(4), 1, '연차', 'approved', null),
+    make(3, today.subtract(40, 'day'), 0.5, '오후 반차', 'approved', '병원 진료'),
+    make(4, today.subtract(70, 'day'), 1, '병가', 'approved', '몸살'),
+    make(5, today.subtract(95, 'day'), 3, '연차', 'rejected', '개인 사유'),
+  ];
 }
 
 export function previewMyOvertime(): OvertimeRequest[] {

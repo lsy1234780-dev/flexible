@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { postRecordEvent } from '@/actions/chat';
 import { AS_STATUS_LABEL } from '@/lib/asConstants';
 import type { AsStatus } from '@/lib/asConstants';
+import { getPreviewAsRequests } from '@/lib/previewService';
 
 // ── 미리보기 모드 인메모리 상태 저장소 ──
 // 실제 DB 없이도 상태 전환 흐름을 확인할 수 있도록 개발 서버 메모리에 임시 저장
@@ -25,7 +26,7 @@ const previewStore = new Map<string, {
 
 export async function getAsRequests() {
   if (process.env.PREVIEW_MODE === 'true') {
-    return getMockAsRequests().map((r) => {
+    return getPreviewAsRequests().map((r) => {
       const override = previewStore.get(r.id);
       return override ? { ...r, ...override } : r;
     });
@@ -53,8 +54,7 @@ export async function getAsRequests() {
 
 export async function getAsRequest(id: string) {
   if (process.env.PREVIEW_MODE === 'true') {
-    const mock = getMockAsRequests();
-    const found = mock.find((r) => r.id === id) ?? null;
+    const found = getPreviewAsRequests().find((r) => r.id === id) ?? null;
     if (!found) return null;
     // 인메모리 저장소의 변경사항 적용
     const override = previewStore.get(id);
@@ -325,7 +325,7 @@ export async function deleteAsRequest(id: string) {
 // ── 업체 목록 (접수 폼용) ──
 
 export async function getCompaniesForAs() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).PREVIEW_COMPANIES.map(({ id, name }) => ({ id, name }));
   const supabase = await createClient();
   const { data } = await supabase
     .from('companies')
@@ -338,89 +338,13 @@ export async function getCompaniesForAs() {
 // ── 제품 목록 (접수 폼용) ──
 
 export async function getProductsForAs() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).PREVIEW_PRODUCTS.map(({ id, name, barcode }) => ({ id, name, barcode }));
   const supabase = await createClient();
   const { data } = await supabase
     .from('products')
     .select('id, name, barcode')
     .order('name');
   return data ?? [];
-}
-
-// ── 미리보기용 목 데이터 ──
-
-function getMockAsRequests() {
-  return [
-    {
-      id: 'mock-1',
-      number: 'AS-2026-001',
-      status: 'repairing' as AsStatus,
-      customer_name: '김철수',
-      customer_phone: '010-1234-5678',
-      product_name: '무선 바코드 스캐너 BT-100',
-      serial_number: 'SN-BT100-001',
-      symptom: '전원이 켜지지 않고 충전도 되지 않음',
-      defective_parts: ['전원 불량', '충전 불량'],
-      inspection_content: '충전 포트 핀 부식 및 단선 확인. 배터리 잔량 0% 상태.',
-      repair_content: '충전 포트 교체 진행 중',
-      assigned_to: '이수리',
-      estimated_completion_at: '2026-03-15',
-      completed_at: null,
-      repair_cost: 35000,
-      memo: '부품 주문 완료',
-      created_at: '2026-03-10T09:00:00Z',
-      updated_at: '2026-03-11T10:00:00Z',
-      companies: { id: 'c1', name: 'AA유통' },
-      products: null,
-      as_logs: [],
-    },
-    {
-      id: 'mock-2',
-      number: 'AS-2026-002',
-      status: 'received' as AsStatus,
-      customer_name: '박영희',
-      customer_phone: '010-9876-5432',
-      product_name: '산업용 PDA 단말기 P-600',
-      serial_number: 'SN-P600-001',
-      symptom: '스캔 후 데이터가 PC로 전달되지 않음',
-      defective_parts: [],
-      inspection_content: null,
-      repair_content: null,
-      assigned_to: null,
-      estimated_completion_at: null,
-      completed_at: null,
-      repair_cost: null,
-      memo: null,
-      created_at: '2026-03-11T08:30:00Z',
-      updated_at: '2026-03-11T08:30:00Z',
-      companies: { id: 'c2', name: '한국물류(주)' },
-      products: null,
-      as_logs: [],
-    },
-    {
-      id: 'mock-3',
-      number: 'AS-2026-003',
-      status: 'completed' as AsStatus,
-      customer_name: null,
-      customer_phone: null,
-      product_name: '프린터 LP-50',
-      serial_number: null,
-      symptom: '라벨 프린트 시 줄무늬 발생',
-      defective_parts: ['화면 불량', '기타'],
-      inspection_content: '써멀 헤드 소손 확인. 헤드 교체 필요.',
-      repair_content: '헤드 유닛 교체 완료. 테스트 인쇄 정상 확인.',
-      assigned_to: '최기사',
-      estimated_completion_at: '2026-03-10',
-      completed_at: '2026-03-10T15:00:00Z',
-      repair_cost: 58000,
-      memo: null,
-      created_at: '2026-03-08T14:00:00Z',
-      updated_at: '2026-03-10T15:00:00Z',
-      companies: null,
-      products: null,
-      as_logs: [],
-    },
-  ];
 }
 
 // ── 시리얼 배치 보증 조회 (AS 목록용) ──

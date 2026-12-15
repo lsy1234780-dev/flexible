@@ -23,7 +23,7 @@ export const PREVIEW_PRODUCTS = [
 
 // 출고 재고 샘플 (보증 현황 미리보기용)
 // 기준일: 2026-03-17
-export const PREVIEW_SHIPPED_ITEMS = [
+const SHIPPED_ITEMS = [
   {
     id: 'prev-ss-000000000001',
     inventory_item_id: 'prev-ii-000000000001',
@@ -121,6 +121,16 @@ const PRICE_OVERRIDES: Record<string, Record<string, number>> = {
     'prev-prod-0000-0000-000000000007': 260000,
   },
 };
+
+const DAY_MS = 86_400_000;
+const shiftDays = Math.floor((Date.now() - Date.parse('2026-03-17T00:00:00Z')) / DAY_MS);
+const shiftDate = (iso: string) => new Date(Date.parse(iso) + shiftDays * DAY_MS).toISOString();
+
+export const PREVIEW_SHIPPED_ITEMS = SHIPPED_ITEMS.map((item) => ({
+  ...item,
+  created_at: shiftDate(item.created_at),
+  shipments: { ...item.shipments, shipped_at: shiftDate(item.shipments.shipped_at) },
+}));
 
 export function getPreviewCompanyPrices(companyId: string): Record<string, number> {
   const overrides = PRICE_OVERRIDES[companyId] ?? {};

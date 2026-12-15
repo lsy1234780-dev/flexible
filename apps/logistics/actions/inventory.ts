@@ -17,6 +17,7 @@ export async function processBarcodeScan(formData: FormData): Promise<{
   error?: string;
   message?: string;
 }> {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createClient();
 
   const barcode = (formData.get('barcode') as string)?.trim();
@@ -65,6 +66,6 @@ export async function processBarcodeScan(formData: FormData): Promise<{
 
   return {
     success: true,
-    message: `${product.name} — ${type === 'in' ? '입고' : '출고'} ${quantity}개 완료 (현재고: ${newStock}개)`,
+    message: `${product.name} ${type === 'in' ? '입고' : '출고'} ${quantity}개 완료 (현재 재고 ${newStock}개)`,
   };
 }

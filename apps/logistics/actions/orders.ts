@@ -16,6 +16,7 @@ async function logCrm(supabase: SupabaseClient, companyId: string, orderId: stri
 // ── 조회 ──
 
 export async function getShippedOrders() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewShipped();
   const supabase = await createAdminClient();
   const { data, error } = await supabase
     .from('orders')
@@ -32,6 +33,7 @@ export async function getShippedOrders() {
 }
 
 export async function getPackedOrders() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewPacked();
   const supabase = await createAdminClient();
   const { data, error } = await supabase
     .from('orders')
@@ -48,6 +50,7 @@ export async function getPackedOrders() {
 }
 
 export async function getRecentCompletedOrders(limit = 20) {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewCompleted();
   const supabase = await createAdminClient();
   const { data, error } = await supabase
     .from('orders')
@@ -66,7 +69,13 @@ export async function getRecentCompletedOrders(limit = 20) {
 
 // ── 물류 통합 이력 ──
 
-export async function getLogisticsHistory(limit = 50) {
+export type HistoryItem =
+  | { kind: 'inventory'; id: string; created_at: string; type: 'in' | 'out'; quantity: number; memo: string | null; productName: string; barcode: string }
+  | { kind: 'logistics'; id: string; created_at: string; action: string; companyName: string; orderNumber: string | null; memo: string | null }
+  | { kind: 'receiving'; id: string; created_at: string; title: string | null; productCount: number; totalQty: number; productNames: string[] };
+
+export async function getLogisticsHistory(limit = 50): Promise<HistoryItem[]> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewHistory();
   const supabase = await createAdminClient();
 
   const { data: inventoryLogs } = await supabase
@@ -89,11 +98,6 @@ export async function getLogisticsHistory(limit = 50) {
     .eq('status', 'completed')
     .order('completed_at', { ascending: false })
     .limit(limit);
-
-  type HistoryItem =
-    | { kind: 'inventory'; id: string; created_at: string; type: 'in' | 'out'; quantity: number; memo: string | null; productName: string; barcode: string }
-    | { kind: 'logistics'; id: string; created_at: string; action: string; companyName: string; orderNumber: string | null; memo: string | null }
-    | { kind: 'receiving'; id: string; created_at: string; title: string | null; productCount: number; totalQty: number; productNames: string[] };
 
   const items: HistoryItem[] = [];
 
@@ -143,6 +147,7 @@ export async function getLogisticsHistory(limit = 50) {
 
 /** shipped → packed: 집하완료 */
 export async function packOrder(id: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createAdminClient();
 
   const { data: order } = await supabase
@@ -173,6 +178,7 @@ export async function packOrder(id: string) {
 
 /** packed → completed: 출하완료 */
 export async function completeOrder(id: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createAdminClient();
 
   const { data: order } = await supabase

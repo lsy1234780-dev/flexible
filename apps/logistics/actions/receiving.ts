@@ -26,6 +26,7 @@ interface ReceivingOrderRow {
 // ── 조회: 입고지시서 목록 (물류 화면용) ──
 
 export async function getReceivingOrders() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewReceiving();
   const supabase = await createAdminClient();
 
   const { data, error } = await supabase
@@ -47,6 +48,7 @@ export async function getReceivingOrders() {
 // ── 조회: 전체 미입고 물품 (지시서 통합 뷰) ──
 
 export async function getPendingReceivingItems() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewPending();
   const supabase = await createAdminClient();
 
   const { data, error } = await supabase
@@ -123,6 +125,7 @@ export async function getPendingReceivingItems() {
 // ── 조회: 완료/확인대기 입고 이력 ──
 
 export async function getReceivingHistory() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewReceivingHistory();
   const supabase = await createAdminClient();
 
   const { data, error } = await supabase
@@ -155,6 +158,7 @@ export async function receiveItemByBarcode(
   barcode: string,
   quantity: number,
 ): Promise<ReceiveResult> {
+  if (process.env.PREVIEW_MODE === 'true') return { success: true, message: `${quantity}개 스캔` };
   const supabase = await createAdminClient();
 
   if (!barcode.trim()) return { error: '바코드를 입력하세요' };
@@ -212,6 +216,7 @@ export async function receiveItemByBarcode(
 // ── 입고완료 → 확인 대기 (어드민에서 시리얼/LOT 확정 필요) ──
 
 export async function completeReceiving(receivingOrderId: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createAdminClient();
 
   const { data: order } = await supabase
@@ -270,6 +275,7 @@ export async function receiveToStaging(
   barcode: string,
   quantity: number,
 ): Promise<StagingResult> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewStagingScan(barcode, quantity);
   const supabase = await createAdminClient();
 
   if (!barcode.trim()) return { error: '바코드를 입력하세요' };
@@ -331,7 +337,7 @@ export async function receiveToStaging(
     return {
       success: true,
       autoMatched: true,
-      message: `${product.name} ${quantity}개 자동매칭 → ${order.title ?? '지시서'} (${newReceived}/${item.expected_quantity})${overLabel}`,
+      message: `${product.name} ${quantity}개 스캔, ${order.title ?? '지시서'}에 맞춤 (${newReceived}/${item.expected_quantity})${overLabel}`,
     };
   }
 
@@ -344,6 +350,7 @@ export async function createTempProductAndReceive(
   barcode: string,
   quantity: number,
 ): Promise<StagingResult> {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createAdminClient();
 
   if (!barcode.trim()) return { error: '바코드를 입력하세요' };
@@ -396,13 +403,14 @@ async function processStagingReceive(
 
   return {
     success: true,
-    message: `${product.name} ${quantity}개 스테이징 등록`,
+    message: `${product.name} ${quantity}개 스캔`,
   };
 }
 
 // ── 스테이징 목록 조회 (미매칭) ──
 
 export async function getStagingItems() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewStaging();
   const supabase = await createAdminClient();
 
   const { data, error } = await supabase
@@ -422,6 +430,7 @@ export async function getStagingItems() {
 // ── 입고지시서 취소 (확정 전: 단순 취소, 확정 후: 시리얼 삭제 + 재고 복원) ──
 
 export async function cancelReceiving(receivingOrderId: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createAdminClient();
 
   const { data: order } = await supabase

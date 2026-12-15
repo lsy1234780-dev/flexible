@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 // 출고건의 시리얼 배정 정보 조회
 export async function getShipmentSerials(shipmentId: string) {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewShipmentSerials(shipmentId);
   const supabase = await createAdminClient();
 
   const { data, error } = await supabase
@@ -37,6 +38,7 @@ export async function getShipmentInfo(shipmentId: string) {
 
 // 제품의 가용 시리얼 조회 (물류가 선택용)
 export async function getAvailableSerials(productId: string, limit = 50) {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).previewAvailableSerials();
   const supabase = await createAdminClient();
 
   const { data, error } = await supabase
@@ -57,6 +59,7 @@ export async function logisticsAssignSerial(
   serialId: string,
   productId: string,
 ) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 저장되지 않습니다' };
   const supabase = await createAdminClient();
 
   // 중복 체크

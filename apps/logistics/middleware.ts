@@ -11,6 +11,11 @@ export async function middleware(request: NextRequest) {
 
   let response = NextResponse.next({ request });
 
+  // 미리보기 모드: 인증 우회 — 프로덕션 배포에서는 env가 잘못 설정되어도 절대 우회되지 않는다
+  if (process.env.PREVIEW_MODE === 'true' && process.env.VERCEL_ENV !== 'production') {
+    return response;
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

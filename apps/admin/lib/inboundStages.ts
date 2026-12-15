@@ -4,12 +4,12 @@
 
 // ── 운송 스테이지 (inbound_shipments.stage) ──
 export const INBOUND_STAGES = [
-  { key: 'in_transit', label: '운송중', color: 'bg-cyan-100 text-cyan-700' },
-  { key: 'customs', label: '통관중', color: 'bg-purple-100 text-purple-700' },
-  { key: 'customs_cleared', label: '통관완료', color: 'bg-violet-100 text-violet-700' },
-  { key: 'domestic', label: '국내운송', color: 'bg-blue-100 text-blue-700' },
-  { key: 'arrived', label: '입고대기', color: 'bg-amber-100 text-amber-700' },
-  { key: 'completed', label: '입고완료', color: 'bg-green-100 text-green-700' },
+  { key: 'in_transit', label: '운송중', color: 'bg-blue-50 text-blue-800' },
+  { key: 'customs', label: '통관중', color: 'bg-blue-50 text-blue-800' },
+  { key: 'customs_cleared', label: '통관완료', color: 'bg-blue-50 text-blue-800' },
+  { key: 'domestic', label: '국내운송', color: 'bg-blue-50 text-blue-800' },
+  { key: 'arrived', label: '입고대기', color: 'bg-amber-50 text-amber-800' },
+  { key: 'completed', label: '입고완료', color: 'bg-emerald-50 text-emerald-800' },
 ] as const;
 
 export type InboundStage = (typeof INBOUND_STAGES)[number]['key'];

@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, XCircle, Clock, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -83,25 +83,22 @@ export default function ApprovalPanel({ entityType, entityId, entityLabel, onCha
   const isMyApproval = approval?.status === 'pending' && approval.approver_id === me.id;
 
   return (
-    <div className="rounded-lg border bg-white p-3">
-      <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-        <ShieldCheck size={15} className="text-gray-400" />
-        승인
-      </div>
+    <div className="rounded-2xl bg-white px-5 py-4 shadow-sm">
+      <h2 className="font-semibold tracking-tight text-gray-900">승인</h2>
 
       {!approval && (
-        <div className="mt-2 flex items-center justify-between">
-          <p className="text-xs text-gray-400">아직 승인 요청이 없습니다</p>
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={openRequestDialog}>승인 요청</Button>
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <p className="text-sm text-gray-500">아직 승인 요청이 없습니다</p>
+          <Button size="sm" variant="outline" className="h-11 sm:h-8" onClick={openRequestDialog}>승인 요청</Button>
         </div>
       )}
 
       {approval && approval.status === 'pending' && (
         <div className="mt-2 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs text-amber-600">
-            <Clock size={12} />
-            승인 대기중 — 담당자: {approval.approver_name}
-            {approval.note && <span className="text-gray-400">· {approval.note}</span>}
+          <div className="flex items-center gap-1.5 text-sm text-amber-800">
+            <Clock size={14} />
+            {approval.approver_name} 님의 승인을 기다립니다
+            {approval.note && <span className="text-gray-500">{approval.note}</span>}
           </div>
           {isMyApproval && (
             <div className="space-y-1.5">
@@ -109,14 +106,14 @@ export default function ApprovalPanel({ entityType, entityId, entityLabel, onCha
                 value={decisionNote}
                 onChange={(e) => setDecisionNote(e.target.value)}
                 placeholder="반려 시 사유 등 (선택)"
-                className="h-16 text-xs"
+                className="h-16 text-sm"
               />
               <div className="flex gap-1.5">
-                <Button size="sm" className="h-7 flex-1 text-xs" disabled={isPending} onClick={() => decide('approved')}>
-                  <CheckCircle2 size={12} /> 승인
+                <Button size="sm" className="h-11 flex-1 sm:h-9" disabled={isPending} onClick={() => decide('approved')}>
+                  <CheckCircle2 size={14} /> 승인
                 </Button>
-                <Button size="sm" variant="outline" className="h-7 flex-1 text-xs text-red-600 hover:text-red-700" disabled={isPending} onClick={() => decide('rejected')}>
-                  <XCircle size={12} /> 반려
+                <Button size="sm" variant="outline" className="h-11 flex-1 text-red-700 hover:text-red-800 sm:h-9" disabled={isPending} onClick={() => decide('rejected')}>
+                  <XCircle size={14} /> 반려
                 </Button>
               </div>
             </div>
@@ -125,21 +122,21 @@ export default function ApprovalPanel({ entityType, entityId, entityLabel, onCha
       )}
 
       {approval && approval.status === 'approved' && (
-        <div className="mt-2 flex items-center gap-1.5 text-xs text-emerald-600">
-          <CheckCircle2 size={12} />
+        <div className="mt-2 flex items-center gap-1.5 text-sm text-emerald-700">
+          <CheckCircle2 size={14} />
           {approval.approver_name} 님이 승인함
-          {approval.decision_note && <span className="text-gray-400">· {approval.decision_note}</span>}
+          {approval.decision_note && <span className="text-gray-500">{approval.decision_note}</span>}
         </div>
       )}
 
       {approval && approval.status === 'rejected' && (
         <div className="mt-2 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs text-red-600">
-            <XCircle size={12} />
+          <div className="flex items-center gap-1.5 text-sm text-red-700">
+            <XCircle size={14} />
             {approval.approver_name} 님이 반려함
-            {approval.decision_note && <span className="text-gray-400">· {approval.decision_note}</span>}
+            {approval.decision_note && <span className="text-gray-500">{approval.decision_note}</span>}
           </div>
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={openRequestDialog}>다시 승인 요청</Button>
+          <Button size="sm" variant="outline" className="h-11 sm:h-8" onClick={openRequestDialog}>다시 승인 요청</Button>
         </div>
       )}
 

@@ -80,10 +80,10 @@ export default function ShareToChat({ entityType, entityId, label, className }: 
       <button
         type="button"
         onClick={toggle}
-        className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50"
+        className="inline-flex h-11 items-center gap-1.5 rounded-md border bg-white px-3.5 text-sm font-medium text-gray-700 shadow-xs hover:bg-gray-50 sm:h-9"
         title="채팅으로 공유 / 멘션"
       >
-        <Share2 size={13} />
+        <Share2 size={15} />
         공유
       </button>
 

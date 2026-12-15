@@ -27,6 +27,8 @@ interface DataTableProps<TData extends { id: string }> {
   onRowClick?: (row: TData) => void;
   /** 글로벌 필터 값 (모든 컬럼 대상 검색) */
   globalFilter?: string;
+  /** 좁은 화면에서 표 대신 보여줄 한 줄. 없으면 표가 가로로 밀린다 */
+  renderCard?: (row: TData) => React.ReactNode;
 }
 
 /** 체크박스 선택 컬럼 헬퍼 */
@@ -58,6 +60,7 @@ export function DataTable<TData extends { id: string }>({
   emptyMessage = '데이터가 없습니다',
   onRowClick,
   globalFilter,
+  renderCard,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -85,18 +88,18 @@ export function DataTable<TData extends { id: string }>({
     enableRowSelection: !!onRowSelectionChange,
   });
 
-  return (
+  const tableView = (
     <Table>
       <TableHeader>
         {table.getHeaderGroups().map((hg) => (
-          <TableRow key={hg.id} className="bg-gray-50/60 hover:bg-gray-50/60">
+          <TableRow key={hg.id} className="border-gray-100 bg-[#f7f9fc] hover:bg-[#f7f9fc]">
             {hg.headers.map((header) => {
               const sortable = header.column.getCanSort();
               const sorted = header.column.getIsSorted();
               return (
                 <TableHead
                   key={header.id}
-                  className={cn(sortable && 'cursor-pointer select-none')}
+                  className={cn('group/head first:pl-5 last:pr-5', sortable && 'cursor-pointer select-none')}
                   style={header.getSize() !== 150 ? { width: header.getSize() } : undefined}
                   onClick={sortable ? header.column.getToggleSortingHandler() : undefined}
                 >
@@ -106,7 +109,7 @@ export function DataTable<TData extends { id: string }>({
                       {sortable && (
                         sorted === 'asc' ? <ArrowUp size={14} className="text-gray-600" />
                         : sorted === 'desc' ? <ArrowDown size={14} className="text-gray-600" />
-                        : <ArrowUpDown size={14} className="text-gray-300" />
+                        : <ArrowUpDown size={14} className="text-gray-400 opacity-0 transition-opacity group-hover/head:opacity-100" />
                       )}
                     </div>
                   )}
@@ -129,13 +132,14 @@ export function DataTable<TData extends { id: string }>({
               key={row.id}
               data-state={row.getIsSelected() ? 'selected' : undefined}
               className={cn(
+                'border-gray-100 hover:bg-[#f5f7fb]',
                 row.getIsSelected() && 'bg-blue-50/50',
                 onRowClick && 'cursor-pointer',
               )}
               onClick={onRowClick ? () => onRowClick(row.original) : undefined}
             >
               {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id}>
+                <TableCell key={cell.id} className="first:pl-5 last:pr-5">
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
               ))}
@@ -144,5 +148,29 @@ export function DataTable<TData extends { id: string }>({
         )}
       </TableBody>
     </Table>
+  );
+
+  if (!renderCard) return tableView;
+
+  const rows = table.getRowModel().rows;
+  return (
+    <>
+      <div className="hidden md:block">{tableView}</div>
+      {rows.length === 0 ? (
+        <p className="px-5 py-12 text-center text-sm text-gray-500 md:hidden">{emptyMessage}</p>
+      ) : (
+        <ul className="divide-y divide-gray-100 md:hidden">
+          {rows.map((row) => (
+            <li
+              key={row.id}
+              className={cn('px-5 py-3.5', onRowClick && 'cursor-pointer active:bg-[#f5f7fb]')}
+              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+            >
+              {renderCard(row.original)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

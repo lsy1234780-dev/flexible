@@ -570,7 +570,7 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
           }}
           placeholder={`${placeholder} (Enter 전송, Shift+Enter 줄바꿈, @ 멘션)`}
           rows={1}
-          className="flex-1 resize-none rounded-md border px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-gray-400"
+          className="min-w-0 flex-1 resize-none rounded-md border px-3 py-2 text-sm outline-none placeholder:whitespace-nowrap focus:ring-1 focus:ring-gray-400"
         />
         <button
           onClick={submit}

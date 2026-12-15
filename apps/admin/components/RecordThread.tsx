@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
-import { MessagesSquare, Hash, User } from 'lucide-react';
+import { Hash, User } from 'lucide-react';
 import { useModuleEnabled } from '@/components/ModulesProvider';
 import { createClient } from '@/lib/supabase/client';
 import { entityHref } from '@/lib/entityLink';
@@ -127,20 +127,18 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
 
   return (
     <div className={className}>
-      <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-        <MessagesSquare size={15} className="text-gray-400" />
-        대화
-        {totalCount > 0 && <span className="text-xs font-normal text-gray-400">{totalCount}</span>}
-        <span className="ml-1 text-[11px] font-normal text-gray-400">이 레코드에 연결된 기록 — 시간순</span>
+      <div className="mb-3 flex items-baseline gap-2">
+        <h2 className="font-semibold tracking-tight text-gray-900">대화</h2>
+        {totalCount > 0 && <span className="text-[13px] text-gray-500">{totalCount}건</span>}
       </div>
 
       {/* 통합 타임라인: 이 레코드 전용 스레드 + 다른 채널에서의 언급을 하나로 */}
       <div className="rounded-lg border bg-white">
         <div ref={timelineRef} className="max-h-96 overflow-y-auto px-4 py-3">
-          {!isLoaded && <p className="py-2 text-xs text-gray-400">불러오는 중…</p>}
+          {!isLoaded && <p className="py-2 text-sm text-gray-500">불러오는 중…</p>}
           {isLoaded && timeline.length === 0 && (
-            <p className="py-2 text-xs text-gray-400">
-              아직 대화가 없습니다. 담당자를 @멘션하면 알림이 갑니다 — 이 레코드에 대한 논의는 여기서.
+            <p className="py-2 text-sm text-gray-500">
+              아직 대화가 없습니다. 담당자를 @멘션하면 알림이 갑니다.
             </p>
           )}
           <div className="space-y-2.5">

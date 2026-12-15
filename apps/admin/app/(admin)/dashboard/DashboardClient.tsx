@@ -3,17 +3,21 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import dayjs from 'dayjs';
-import numeral from 'numeral';
-import {
-  Settings2, X, Plus, ShoppingCart, FileText,
-  Wrench, Truck, TrendingUp, LineChart as LineChartIcon, BarChart3, PieChart as PieChartIcon, Package,
-} from 'lucide-react';
-import {
-  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-} from 'recharts';
+import { Settings2, X, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { DashboardStats, DashboardCharts } from '@/actions/dashboard';
+import RankedBars from './RankedBars';
+import TrendChart from './TrendChart';
+
+const won = (n: number) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
+const count = (n: number) => `${n.toLocaleString('ko-KR')}건`;
+// 축 눈금용: 12,000,000 → 1,200만
+function shortWon(n: number): string {
+  if (n >= 100000000) return `${Number((n / 100000000).toFixed(1))}억`;
+  if (n >= 10000) return `${Math.round(n / 10000).toLocaleString('ko-KR')}만`;
+  return n.toLocaleString('ko-KR');
+}
 
 // ── 위젯 정의 ──
 // 대시보드는 "사업에 관한 사항과 데이터"만 다룬다 — 개인 할 일/멘션/알림성 위젯(긴급 처리·재고
@@ -26,23 +30,25 @@ type WidgetId =
 interface WidgetDef {
   id: WidgetId;
   label: string;
-  icon: React.ReactNode;
-  description: string;
-  wide?: boolean; // 차트류는 좁은 칸에서 찌그러지므로 그리드에서 더 넓게 차지
+  href?: string;    // 제목 옆 바로가기
+  caption?: string; // 집계 기준
+  wide?: boolean;   // 막대·추이 차트는 더 넓게 차지
 }
 
 const WIDGET_DEFS: WidgetDef[] = [
-  { id: 'orders',            label: '수주 현황',          icon: <ShoppingCart size={15} />,  description: '대기·확정·출고 건수' },
-  { id: 'quotations',        label: '최근 견적',           icon: <FileText size={15} />,      description: '최근 견적서 5건' },
-  { id: 'as',                label: 'A/S 현황',            icon: <Wrench size={15} />,        description: '접수·점검·수리 건수' },
-  { id: 'receiving',         label: '입고 대기',            icon: <Truck size={15} />,         description: '미처리 입고지시서' },
-  { id: 'crm',               label: '영업 파이프라인',     icon: <TrendingUp size={15} />,    description: '단계별 딜 현황' },
-  { id: 'revenueTrend',      label: '매출 추이',           icon: <LineChartIcon size={15} />, description: '확정 매출 — 일별/월별', wide: true },
-  { id: 'orderCountTrend',   label: '수주 건수 추이',       icon: <LineChartIcon size={15} />, description: '확정 수주 건수 — 일별/월별', wide: true },
-  { id: 'topCompanies',      label: '거래처별 매출 TOP5',   icon: <BarChart3 size={15} />,     description: '최근 12개월 확정 매출 기준', wide: true },
-  { id: 'topProducts',       label: '제품별 판매 TOP5',     icon: <Package size={15} />,       description: '최근 12개월 확정 매출 기준', wide: true },
-  { id: 'categoryBreakdown', label: '카테고리별 매출 비중', icon: <PieChartIcon size={15} />,  description: '최근 12개월 확정 매출 기준', wide: true },
+  { id: 'orders', label: '수주', href: '/orders' },
+  { id: 'quotations', label: '최근 견적', href: '/quotations' },
+  { id: 'as', label: 'A/S', href: '/as' },
+  { id: 'receiving', label: '입고 대기', href: '/receiving' },
+  { id: 'crm', label: '영업 파이프라인', href: '/deals' },
+  { id: 'revenueTrend', label: '매출 추이', wide: true },
+  { id: 'orderCountTrend', label: '수주 건수 추이', wide: true },
+  { id: 'topCompanies', label: '매출 상위 거래처', caption: '최근 12개월 확정 매출', wide: true },
+  { id: 'topProducts', label: '매출 상위 제품', caption: '최근 12개월 확정 매출', wide: true },
+  { id: 'categoryBreakdown', label: '카테고리별 매출 비중', caption: '최근 12개월 확정 매출', wide: true },
 ];
+
+const COMPACT_WIDGETS: WidgetId[] = ['orders', 'as', 'receiving'];
 
 // 부서별 기본 위젯 세트
 const DEFAULT_WIDGETS: Record<string, WidgetId[]> = {
@@ -109,74 +115,93 @@ export default function DashboardClient({ stats, charts, department, departmentL
 
   const available = WIDGET_DEFS.filter((w) => !widgets.includes(w.id));
 
+  // 매출 추이는 이 화면의 주인공이라 순서와 상관없이 맨 위 패널로 올린다 (추가한 사람에게만 보인다)
+  const showRevenue = widgets.includes('revenueTrend');
+  // 숫자만 있는 낮은 카드는 따로 한 줄로 모은다 — 키 큰 카드 옆에서 아래가 비어 보이지 않게
+  const cardRows = [
+    widgets.filter((id) => COMPACT_WIDGETS.includes(id)),
+    widgets.filter((id) => id !== 'revenueTrend' && !COMPACT_WIDGETS.includes(id)),
+  ].filter((row) => row.length > 0);
+
   if (!mounted) return null;
 
   return (
     <div className="space-y-5">
-      {/* 헤더 */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">대시보드</h1>
-          <p className="text-sm text-gray-400 mt-0.5">{departmentLabel} 기본 뷰</p>
+          <p className="mt-0.5 text-sm text-gray-500">{departmentLabel} 화면</p>
         </div>
-        <button
-          onClick={() => setEditing((v) => !v)}
-          className={cn(
-            'flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors',
-            editing
-              ? 'border-primary bg-primary text-white'
-              : 'border-gray-200 text-gray-600 hover:bg-gray-100',
-          )}
-        >
-          <Settings2 size={14} />
-          {editing ? '편집 완료' : '편집'}
-        </button>
+        <Button variant={editing ? 'default' : 'outline'} aria-pressed={editing} onClick={() => setEditing((v) => !v)} className="h-11 px-4 md:h-9">
+          <Settings2 size={15} /> {editing ? '편집 완료' : '편집'}
+        </Button>
       </div>
 
       {/* 위젯 추가 영역 (편집 모드) */}
-      {editing && available.length > 0 && (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4">
-          <p className="mb-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">추가할 위젯 선택</p>
-          <div className="flex flex-wrap gap-2">
-            {available.map((w) => (
-              <button
-                key={w.id}
-                onClick={() => addWidget(w.id)}
-                className="flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-sm text-gray-700 hover:border-gray-400 hover:bg-gray-50 transition-colors"
-              >
-                <Plus size={13} className="text-gray-400" />
-                {w.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      {editing && (
+        <section className="rounded-2xl border border-dashed border-[#c5cfdf] p-4">
+          <h2 className="text-sm font-medium text-gray-700">
+            {available.length > 0 ? '추가할 위젯을 고르세요' : '모든 위젯이 추가되어 있습니다'}
+          </h2>
+          {available.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {available.map((w) => (
+                <Button key={w.id} variant="outline" onClick={() => addWidget(w.id)} className="h-11 md:h-9">
+                  <Plus size={14} /> {w.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* 위젯 그리드 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {widgets.map((id) => (
-          <WidgetCard
-            key={id}
-            id={id}
-            stats={stats}
-            charts={charts}
-            editing={editing}
-            onRemove={() => removeWidget(id)}
+      {showRevenue && (
+        <section className="panel-surface relative rounded-2xl px-5 py-5 text-white sm:px-7 sm:py-6">
+          {editing && <RemoveButton label="매출 추이" onClick={() => removeWidget('revenueTrend')} />}
+          <TrendChart
+            dark
+            title="확정 매출"
+            daily={charts.revenueTrendDaily}
+            monthly={charts.revenueTrendMonthly}
+            formatValue={won}
+            formatAxis={shortWon}
           />
-        ))}
-        {widgets.length === 0 && (
-          <div className="col-span-full flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 py-16 text-center">
-            <p className="text-sm text-gray-400">위젯이 없습니다.</p>
-            <button
-              onClick={() => setEditing(true)}
-              className="mt-2 text-sm font-medium text-blue-600 hover:underline"
-            >
-              편집 모드에서 추가하세요
-            </button>
-          </div>
-        )}
-      </div>
+        </section>
+      )}
+
+      {/* 카드 수가 몇 개든 줄마다 빈칸 없이 채워지도록 flex로 늘린다 */}
+      {cardRows.map((row) => (
+        <div key={COMPACT_WIDGETS.includes(row[0]) ? 'compact' : 'detail'} className="flex flex-wrap gap-5">
+          {row.map((id) => (
+            <WidgetCard key={id} id={id} stats={stats} charts={charts} editing={editing} onRemove={() => removeWidget(id)} />
+          ))}
+        </div>
+      ))}
+
+      {widgets.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-[#c5cfdf] py-16 text-center">
+          <p className="text-sm text-gray-600">표시할 위젯이 없습니다</p>
+          {!editing && (
+            <Button variant="outline" onClick={() => setEditing(true)} className="mt-3 h-11 md:h-9">
+              <Plus size={14} /> 위젯 추가
+            </Button>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${label} 위젯 제거`}
+      className="absolute -right-2 -top-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-white text-gray-600 shadow-md transition-colors hover:bg-red-600 hover:text-white"
+    >
+      <X size={15} />
+    </button>
   );
 }
 
@@ -185,83 +210,78 @@ function WidgetCard({ id, stats, charts, editing, onRemove }: {
   id: WidgetId; stats: DashboardStats; charts: DashboardCharts; editing: boolean; onRemove: () => void;
 }) {
   const def = WIDGET_DEFS.find((w) => w.id === id)!;
+  const isTrend = id === 'orderCountTrend'; // 추이 차트는 자체 제목이 있다
   return (
-    <div className={cn('relative rounded-xl border bg-white shadow-sm', def.wide && 'sm:col-span-2')}>
-      {editing && (
-        <button
-          onClick={onRemove}
-          className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white hover:bg-red-600 transition-colors"
-        >
-          <X size={11} />
-        </button>
+    <section
+      aria-label={def.label}
+      className={cn(
+        'relative min-w-0 rounded-2xl bg-white p-5 shadow-sm',
+        def.wide ? 'grow-[3] basis-full lg:basis-[420px]' : 'grow-[2] basis-full sm:basis-[290px]',
       )}
-      <div className="flex items-center gap-2 border-b px-4 py-3">
-        <span className="text-gray-400">{def.icon}</span>
-        <span className="text-sm font-semibold text-gray-800">{def.label}</span>
-      </div>
-      <div className="p-4">
-        {id === 'orders'            && <OrdersWidget stats={stats.orders} />}
-        {id === 'quotations'        && <QuotationsWidget stats={stats.quotations} />}
-        {id === 'as'                && <AsWidget stats={stats.as} />}
-        {id === 'receiving'         && <ReceivingWidget stats={stats.receiving} />}
-        {id === 'crm'               && <CrmWidget stats={stats.crm} />}
-        {id === 'revenueTrend'      && (
-          <TrendChartWidget
-            daily={charts.revenueTrendDaily}
-            monthly={charts.revenueTrendMonthly}
-            formatValue={(v) => `₩${numeral(v).format('0,0')}`}
-            formatAxis={(v) => numeral(v).format('0a')}
-          />
-        )}
-        {id === 'orderCountTrend'   && (
-          <TrendChartWidget
-            daily={charts.orderCountTrendDaily}
-            monthly={charts.orderCountTrendMonthly}
-            formatValue={(v) => `${numeral(v).format('0,0')}건`}
-            formatAxis={(v) => numeral(v).format('0a')}
-          />
-        )}
-        {id === 'topCompanies'      && <RankedBarWidget data={charts.topCompanies} formatValue={(v) => `₩${numeral(v).format('0,0')}`} />}
-        {id === 'topProducts'       && <RankedBarWidget data={charts.topProducts} formatValue={(v) => `₩${numeral(v).format('0,0')}`} />}
-        {id === 'categoryBreakdown' && <CategoryPieWidget data={charts.categoryBreakdown} />}
-      </div>
-    </div>
+    >
+      {editing && <RemoveButton label={def.label} onClick={onRemove} />}
+      {!isTrend && (
+        <div className="mb-4 flex items-baseline justify-between gap-3">
+          <h2 className="font-semibold tracking-tight text-gray-900">{def.label}</h2>
+          {def.caption && <span className="flex-shrink-0 text-[13px] text-gray-500">{def.caption}</span>}
+          {def.href && (
+            <Link href={def.href} aria-label={`${def.label} 전체 보기`} className="-my-3 flex-shrink-0 py-3 text-[13px] text-gray-500 transition-colors hover:text-blue-700">
+              전체 보기
+            </Link>
+          )}
+        </div>
+      )}
+      {id === 'orders' && (
+        <StatusCounts items={[
+          { label: '대기', value: stats.orders.pending, href: '/orders?status=pending' },
+          { label: '확정', value: stats.orders.confirmed, href: '/orders?status=confirmed' },
+          { label: '출고·완료', value: stats.orders.shipped, href: '/orders?status=shipped' },
+        ]} />
+      )}
+      {id === 'as' && (
+        <StatusCounts items={[
+          { label: '접수', value: stats.as.received, href: '/as?status=received' },
+          { label: '점검 중', value: stats.as.inspecting, href: '/as?status=inspecting' },
+          { label: '수리 중', value: stats.as.repairing, href: '/as?status=repairing' },
+        ]} />
+      )}
+      {id === 'receiving' && (
+        <StatusCounts items={[
+          { label: '대기', value: stats.receiving.pending, href: '/receiving?status=pending' },
+          { label: '부분 입고', value: stats.receiving.partial, href: '/receiving?status=partial' },
+        ]} />
+      )}
+      {id === 'quotations' && <QuotationsWidget quotations={stats.quotations} />}
+      {id === 'crm' && <CrmWidget stages={stats.crm} />}
+      {isTrend && (
+        <TrendChart
+          title="확정 수주"
+          daily={charts.orderCountTrendDaily}
+          monthly={charts.orderCountTrendMonthly}
+          formatValue={count}
+          formatAxis={(n) => n.toLocaleString('ko-KR')}
+        />
+      )}
+      {id === 'topCompanies' && <RankedBars data={charts.topCompanies} formatValue={won} />}
+      {id === 'topProducts' && <RankedBars data={charts.topProducts} formatValue={won} />}
+      {id === 'categoryBreakdown' && <RankedBars data={charts.categoryBreakdown} formatValue={won} showShare />}
+    </section>
   );
 }
 
 // ── 개별 위젯 콘텐츠 ──
 
-function StatRow({ label, value, href, color }: { label: string; value: number; href: string; color: string }) {
+// 처리 단계 순서대로 나란히 — 숫자를 누르면 그 상태로 걸러진 목록으로 간다
+function StatusCounts({ items }: { items: { label: string; value: number; href: string }[] }) {
   return (
-    <Link href={href} className="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-gray-50 transition-colors">
-      <span className="text-sm text-gray-600">{label}</span>
-      <span className={cn('text-lg font-bold tabular-nums', color)}>{value}</span>
-    </Link>
-  );
-}
-
-function OrdersWidget({ stats }: { stats: DashboardStats['orders'] }) {
-  return (
-    <div className="space-y-0.5">
-      <StatRow label="대기" value={stats.pending} href="/orders?status=pending" color="text-yellow-600" />
-      <StatRow label="확정" value={stats.confirmed} href="/orders?status=confirmed" color="text-blue-600" />
-      <StatRow label="출고·완료" value={stats.shipped} href="/orders?status=shipped" color="text-green-600" />
-    </div>
-  );
-}
-
-function QuotationsWidget({ stats }: { stats: DashboardStats['quotations'] }) {
-  if (stats.length === 0) return <p className="text-sm text-gray-400">견적서가 없습니다.</p>;
-  return (
-    <div className="space-y-2">
-      {stats.map((q) => (
-        <Link key={q.id} href={`/quotations`} className="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-gray-50">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-800 truncate">{q.company_name}</p>
-            <p className="text-[11px] text-gray-400">{q.quote_number} · {dayjs(q.created_at).format('MM.DD')}</p>
-          </div>
-          <span className="ml-2 flex-shrink-0 text-sm font-semibold text-gray-700">
-            {numeral(q.total).format('0,0')}
+    <div className="-mx-2 flex divide-x divide-gray-100">
+      {items.map((item) => (
+        <Link key={item.label} href={item.href} className="group flex-1 px-1 first:pl-0 last:pr-0">
+          <span className="block rounded-lg px-2 py-2 transition-colors group-hover:bg-[#f1f4f9]">
+            <span className="block text-[13px] text-gray-500">{item.label}</span>
+            <span className={cn('mt-1 block text-[32px] font-semibold leading-none tracking-[-0.03em]', item.value ? 'text-gray-900' : 'text-gray-400')}>
+              {item.value.toLocaleString('ko-KR')}
+            </span>
           </span>
         </Link>
       ))}
@@ -269,143 +289,26 @@ function QuotationsWidget({ stats }: { stats: DashboardStats['quotations'] }) {
   );
 }
 
-function AsWidget({ stats }: { stats: DashboardStats['as'] }) {
+function QuotationsWidget({ quotations }: { quotations: DashboardStats['quotations'] }) {
+  if (quotations.length === 0) return <p className="text-sm text-gray-500">작성한 견적서가 없습니다</p>;
   return (
-    <div className="space-y-0.5">
-      <StatRow label="접수" value={stats.received} href="/as?status=received" color="text-orange-600" />
-      <StatRow label="점검 중" value={stats.inspecting} href="/as?status=inspecting" color="text-yellow-600" />
-      <StatRow label="수리 중" value={stats.repairing} href="/as?status=repairing" color="text-blue-600" />
-    </div>
-  );
-}
-
-function ReceivingWidget({ stats }: { stats: DashboardStats['receiving'] }) {
-  return (
-    <div className="space-y-0.5">
-      <StatRow label="대기" value={stats.pending} href="/receiving?status=pending" color="text-yellow-600" />
-      <StatRow label="부분 입고" value={stats.partial} href="/receiving?status=partial" color="text-blue-600" />
-    </div>
-  );
-}
-
-function CrmWidget({ stats }: { stats: DashboardStats['crm'] }) {
-  if (stats.length === 0) return <p className="text-sm text-gray-400">진행 중인 딜이 없습니다.</p>;
-  const total = stats.reduce((s, c) => s + c.count, 0);
-  return (
-    <div className="space-y-2">
-      {stats.map((s) => (
-        <div key={s.stage} className="space-y-1">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-700">{s.stage}</span>
-            <span className="font-semibold text-gray-900 tabular-nums">{s.count}</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-gray-100">
-            <div
-              className="h-1.5 rounded-full transition-all"
-              style={{ width: `${Math.round((s.count / total) * 100)}%`, backgroundColor: s.color || '#6366f1' }}
-            />
-          </div>
-        </div>
+    <ul className="-my-2 divide-y divide-gray-100">
+      {quotations.map((q) => (
+        <li key={q.id}>
+          <Link href="/quotations" className="group flex min-h-11 items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-gray-900 transition-colors group-hover:text-blue-700">{q.company_name}</span>
+              <span className="block text-[13px] text-gray-500">{q.quote_number}, {dayjs(q.created_at).format('M월 D일')}</span>
+            </span>
+            <span className="flex-shrink-0 text-sm font-semibold text-gray-900">{won(q.total)}</span>
+          </Link>
+        </li>
       ))}
-      <Link href="/deals" className="mt-1 block text-xs text-blue-600 hover:underline">
-        파이프라인 보기 →
-      </Link>
-    </div>
+    </ul>
   );
 }
 
-// 추이 차트 — 일별/월별 토글 가능한 라인 차트 (매출 추이, 수주 건수 추이가 공유)
-function TrendChartWidget({ daily, monthly, formatValue, formatAxis }: {
-  daily: DashboardCharts['revenueTrendDaily'];
-  monthly: DashboardCharts['revenueTrendMonthly'];
-  formatValue: (v: number) => string;
-  formatAxis: (v: number) => string;
-}) {
-  const [granularity, setGranularity] = useState<'day' | 'month'>('day');
-  const data = granularity === 'day' ? daily : monthly;
-  const total = data.reduce((s, d) => s + d.value, 0);
-
-  return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-lg font-bold text-gray-900 tabular-nums">{formatValue(total)}</p>
-        <div className="flex rounded-md bg-gray-100 p-0.5 text-xs">
-          {(['day', 'month'] as const).map((g) => (
-            <button
-              key={g}
-              onClick={() => setGranularity(g)}
-              className={cn(
-                'rounded px-2 py-0.5 font-medium transition-colors',
-                granularity === g ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600',
-              )}
-            >
-              {g === 'day' ? '일별' : '월별'}
-            </button>
-          ))}
-        </div>
-      </div>
-      {total === 0 ? (
-        <p className="py-10 text-center text-sm text-gray-400">해당 기간 데이터가 없습니다.</p>
-      ) : (
-        <div className="h-40">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#9ca3af' }}
-                interval={granularity === 'day' ? 6 : 1} tickLine={false} axisLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: '#9ca3af' }} tickLine={false} axisLine={false} width={40}
-                tickFormatter={(v: number) => formatAxis(v)} />
-              <Tooltip
-                formatter={(v) => [formatValue(Number(v)), '']}
-                contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }}
-              />
-              <Line type="monotone" dataKey="value" stroke="#6366f1" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// 순위 바 차트 — 거래처 TOP5, 제품 TOP5가 공유
-function RankedBarWidget({ data, formatValue }: { data: DashboardCharts['topCompanies']; formatValue: (v: number) => string }) {
-  if (data.length === 0) return <p className="text-sm text-gray-400">최근 12개월 확정된 매출이 없습니다.</p>;
-  return (
-    <div className="h-40">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-          <XAxis type="number" tick={{ fontSize: 10, fill: '#9ca3af' }} tickLine={false} axisLine={false}
-            tickFormatter={(v: number) => numeral(v).format('0a')} />
-          <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: '#374151' }} tickLine={false} axisLine={false} width={80} />
-          <Tooltip
-            formatter={(v) => [formatValue(Number(v)), '']}
-            contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }}
-          />
-          <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-const PIE_COLORS = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#14b8a6', '#f97316'];
-
-function CategoryPieWidget({ data }: { data: DashboardCharts['categoryBreakdown'] }) {
-  if (data.length === 0) return <p className="text-sm text-gray-400">최근 12개월 확정된 매출이 없습니다.</p>;
-  return (
-    <div className="h-44">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart margin={{ top: 0, right: 0, left: 0, bottom: 0 }}>
-          <Pie data={data} dataKey="value" nameKey="name" cx="35%" cy="50%" outerRadius={55} paddingAngle={1}>
-            {data.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-          </Pie>
-          <Tooltip formatter={(v) => [`₩${numeral(Number(v)).format('0,0')}`, '']} contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }} />
-          <Legend layout="vertical" verticalAlign="middle" align="right" iconSize={8}
-            wrapperStyle={{ fontSize: 11, color: '#374151' }} />
-        </PieChart>
-      </ResponsiveContainer>
-    </div>
-  );
+function CrmWidget({ stages }: { stages: DashboardStats['crm'] }) {
+  if (stages.length === 0) return <p className="text-sm text-gray-500">진행 중인 딜이 없습니다</p>;
+  return <RankedBars data={stages.map((s) => ({ name: s.stage, value: s.count }))} formatValue={count} showShare />;
 }

@@ -47,12 +47,13 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
     <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="name">제품명</Label>
-        <Input id="name" name="name" defaultValue={product?.name} placeholder="예) 제품명 A-001" required />
+        <Input id="name" className="h-11 sm:h-9" name="name" defaultValue={product?.name} placeholder="예) 제품명 A-001" required />
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="barcode">바코드</Label>
         <Input
+          className="h-11 sm:h-9"
           id="barcode"
           name="barcode"
           defaultValue={product?.barcode ?? initialBarcode ?? ''}
@@ -65,7 +66,7 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
         <div className="space-y-1.5">
           <Label>카테고리</Label>
           <Select value={categoryId} onValueChange={setCategoryId}>
-            <SelectTrigger>
+            <SelectTrigger className="!h-11 w-full sm:!h-9">
               <SelectValue placeholder="카테고리 선택" />
             </SelectTrigger>
             <SelectContent>
@@ -84,6 +85,7 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
         <div className="space-y-1.5">
           <Label htmlFor="cost_price">원가 (원)</Label>
           <Input
+            className="h-11 sm:h-9"
             id="cost_price"
             name="cost_price"
             type="number"
@@ -95,6 +97,7 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
         <div className="space-y-1.5">
           <Label htmlFor="base_price">기본단가 (원)</Label>
           <Input
+            className="h-11 sm:h-9"
             id="base_price"
             name="base_price"
             type="number"
@@ -109,6 +112,7 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
         <div className="space-y-1.5">
           <Label htmlFor="base_stock">초기재고 (개)</Label>
           <Input
+            className="h-11 sm:h-9"
             id="base_stock"
             name="base_stock"
             type="number"
@@ -134,6 +138,8 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
         <Label>규격 (cm)</Label>
         <div className="grid grid-cols-3 gap-2">
           <Input
+            className="h-11 sm:h-9"
+            aria-label="가로"
             name="width_cm"
             type="number"
             step="0.1"
@@ -142,6 +148,8 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
             defaultValue={product?.width_cm ?? ''}
           />
           <Input
+            className="h-11 sm:h-9"
+            aria-label="세로"
             name="height_cm"
             type="number"
             step="0.1"
@@ -150,6 +158,8 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
             defaultValue={product?.height_cm ?? ''}
           />
           <Input
+            className="h-11 sm:h-9"
+            aria-label="높이"
             name="depth_cm"
             type="number"
             step="0.1"
@@ -163,6 +173,7 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
       <div className="space-y-1.5">
         <Label htmlFor="weight_kg">무게 (kg)</Label>
         <Input
+          className="h-11 sm:h-9"
           id="weight_kg"
           name="weight_kg"
           type="number"
@@ -176,6 +187,7 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
       <div className="space-y-1.5">
         <Label htmlFor="image_url">대표 이미지 URL</Label>
         <Input
+          className="h-11 sm:h-9"
           id="image_url"
           name="image_url"
           type="url"
@@ -195,19 +207,19 @@ export default function ProductForm({ product, categories = [], initialBarcode, 
         />
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-11 items-center gap-2 sm:min-h-8">
         <input
           id="is_visible_default"
           name="is_visible_default"
           type="checkbox"
           value="true"
           defaultChecked={product?.is_visible_default ?? true}
-          className="h-4 w-4 rounded border-gray-300"
+          className="h-4 w-4 accent-primary"
         />
-        <Label htmlFor="is_visible_default">B2B 포털 기본 노출</Label>
+        <Label htmlFor="is_visible_default">B2B 포털에 기본으로 보이기</Label>
       </div>
 
-      <Button type="submit" className="w-full">
+      <Button type="submit" className="h-11 w-full sm:h-9">
         {product ? '저장' : '등록'}
       </Button>
     </form>

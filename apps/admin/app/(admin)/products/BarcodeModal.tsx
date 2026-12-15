@@ -73,11 +73,11 @@ export default function BarcodeModal({ product, onClose }: Props) {
       title={product.name}
       footer={
         <>
-          <Button className="flex-1" variant="outline" size="sm" onClick={handleDownload} disabled={!!error}>
+          <Button className="h-11 flex-1 sm:h-9" variant="outline" onClick={handleDownload} disabled={!!error}>
             <Download size={14} />
             SVG 저장
           </Button>
-          <Button className="flex-1" size="sm" onClick={handlePrint} disabled={!!error}>
+          <Button className="h-11 flex-1 sm:h-9" onClick={handlePrint} disabled={!!error}>
             <Printer size={14} />
             프린트
           </Button>
@@ -86,11 +86,11 @@ export default function BarcodeModal({ product, onClose }: Props) {
     >
       <div className="flex flex-col items-center gap-4">
         {error ? (
-          <p className="text-sm text-red-500">{error}</p>
+          <p className="text-sm text-red-700">{error}</p>
         ) : (
           <svg ref={svgRef} />
         )}
-        <p className="text-sm text-muted-foreground">바코드: {product.barcode}</p>
+        <p className="text-sm text-gray-600">바코드 {product.barcode}</p>
       </div>
     </ModalBase>
   );

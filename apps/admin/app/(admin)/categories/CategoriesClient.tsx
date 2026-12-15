@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { Plus, Pencil, Trash2, ChevronRight, ChevronDown, FolderOpen, Folder } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { createCategory, updateCategory, deleteCategory } from '@/actions/categories';
 import type { Category } from '@/types/database';
 import { confirmDialog } from '@/lib/confirmDialog';
+import { cn } from '@/lib/utils';
+import EmptyState from '@/components/EmptyState';
 
 interface Props {
   categories: Category[];
@@ -165,99 +167,75 @@ export default function CategoriesClient({ categories, productCounts }: Props) {
   const parentFlat = flattenTree(buildTree(parentOptions));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">카테고리</h1>
-        <Button onClick={() => openCreate()} size="sm">
-          <Plus size={16} />
-          카테고리 추가
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">카테고리</h1>
+          <p className="mt-1 text-[13px] break-keep text-gray-500">제품 수를 누르면 그 카테고리의 제품만 보입니다.</p>
+        </div>
+        <Button className="h-11 sm:h-9" onClick={() => openCreate()}>
+          <Plus size={16} /> 카테고리 추가
         </Button>
       </div>
 
-      {/* 트리 목록 */}
-      <div className="rounded-lg border bg-white overflow-hidden divide-y">
-        {visible.length === 0 ? (
-          <div className="py-12 text-center text-gray-400">
-            등록된 카테고리가 없습니다
-          </div>
-        ) : (
-          visible.map((node) => {
+      {visible.length === 0 ? (
+        <EmptyState
+          title="등록된 카테고리가 없습니다"
+          description="카테고리를 만들어 두면 제품을 묶어서 찾을 수 있습니다"
+          className="rounded-2xl bg-white shadow-sm"
+        />
+      ) : (
+        <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white shadow-sm">
+          {visible.map((node) => {
             const hasChildren = node.children.length > 0;
             const isExpanded = expanded.has(node.id);
 
             return (
-              <div
+              <li
                 key={node.id}
-                className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 transition-colors"
-                style={{ paddingLeft: `${node.depth * 28 + 16}px` }}
+                className="flex items-center gap-1 py-1.5 pr-3 pl-3 hover:bg-[#f5f7fb]"
+                style={{ paddingLeft: `${node.depth * 24 + 12}px` }}
               >
-                {/* 펼침/접힘 토글 */}
-                <button
-                  onClick={() => toggleExpand(node.id)}
-                  className="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-600 shrink-0"
-                >
-                  {hasChildren ? (
-                    isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />
-                  ) : (
-                    <span className="w-4" />
-                  )}
-                </button>
-
-                {/* 아이콘 */}
-                {hasChildren && isExpanded ? (
-                  <FolderOpen size={18} className="text-amber-500 shrink-0" />
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand(node.id)}
+                    aria-expanded={isExpanded}
+                    aria-label={`${node.name} 하위 카테고리 ${isExpanded ? '접기' : '펼치기'}`}
+                    className="grid h-11 w-8 shrink-0 place-items-center rounded-md text-gray-500 hover:text-gray-900 sm:h-8"
+                  >
+                    <ChevronRight size={16} className={cn('transition-transform', isExpanded && 'rotate-90')} />
+                  </button>
                 ) : (
-                  <Folder size={18} className="text-gray-400 shrink-0" />
+                  <span className="w-8 shrink-0" />
                 )}
 
-                {/* 이름 + 제품 수 */}
-                <span className="flex-1 text-sm font-medium text-gray-800 flex items-center gap-2">
-                  {node.name}
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+                  <span className={cn('min-w-0 truncate text-sm text-gray-900', node.depth === 0 && 'font-semibold')}>{node.name}</span>
                   <Link
                     href={`/products?category=${node.id}`}
-                    className="text-xs text-gray-400 hover:text-blue-500 hover:underline transition-colors"
-                    title="이 카테고리의 제품 보기"
+                    className="inline-flex min-h-11 items-center text-[13px] text-blue-700 tabular-nums hover:underline sm:min-h-8"
                   >
-                    {productCounts[node.id] ?? 0}개
+                    제품 {productCounts[node.id] ?? 0}개
                   </Link>
                 </span>
 
-                {/* 액션 버튼 */}
-                <div className="flex items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={() => openCreate(node.id)}
-                    title="하위 카테고리 추가"
-                  >
-                    <Plus size={14} />
+                <span className="flex shrink-0 items-center">
+                  <Button variant="ghost" size="icon" className="h-11 w-10 text-gray-500 hover:text-gray-900 sm:h-8 sm:w-8" onClick={() => openCreate(node.id)} aria-label={`${node.name} 아래에 추가`} title="하위 카테고리 추가">
+                    <Plus size={16} />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={() => openEdit(node)}
-                    title="수정"
-                  >
-                    <Pencil size={14} />
+                  <Button variant="ghost" size="icon" className="h-11 w-10 text-gray-500 hover:text-gray-900 sm:h-8 sm:w-8" onClick={() => openEdit(node)} aria-label={`${node.name} 수정`} title="수정">
+                    <Pencil size={15} />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-red-500 hover:text-red-600"
-                    onClick={() => handleDelete(node)}
-                    disabled={isPending}
-                    title="삭제"
-                  >
-                    <Trash2 size={14} />
+                  <Button variant="ghost" size="icon" className="h-11 w-10 text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8" onClick={() => handleDelete(node)} disabled={isPending} aria-label={`${node.name} 삭제`} title="삭제">
+                    <Trash2 size={15} />
                   </Button>
-                </div>
-              </div>
+                </span>
+              </li>
             );
-          })
-        )}
-      </div>
+          })}
+        </ul>
+      )}
 
       {/* 추가/수정 다이얼로그 */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -267,8 +245,10 @@ export default function CategoriesClient({ categories, productCounts }: Props) {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label>카테고리명</Label>
+              <Label htmlFor="category-name">이름</Label>
               <Input
+                id="category-name"
+                className="h-11 sm:h-9"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="예) 음료, 과자류"
@@ -279,9 +259,9 @@ export default function CategoriesClient({ categories, productCounts }: Props) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>상위 카테고리</Label>
+              <Label htmlFor="category-parent">상위 카테고리</Label>
               <Select value={parentId} onValueChange={setParentId}>
-                <SelectTrigger>
+                <SelectTrigger id="category-parent" className="!h-11 w-full sm:!h-9">
                   <SelectValue placeholder="없음 (최상위)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -294,7 +274,7 @@ export default function CategoriesClient({ categories, productCounts }: Props) {
                 </SelectContent>
               </Select>
             </div>
-            <Button onClick={handleSubmit} disabled={isPending || !name.trim()} className="w-full">
+            <Button onClick={handleSubmit} disabled={isPending || !name.trim()} className="h-11 w-full sm:h-9">
               {editTarget ? '수정' : '추가'}
             </Button>
           </div>

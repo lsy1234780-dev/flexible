@@ -3,12 +3,12 @@
 import { useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Trash2, Plus, Pencil, Check, X, DollarSign, Package, Truck, ExternalLink, CheckCircle } from 'lucide-react';
+import { Trash2, Plus, Pencil, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Segmented } from '@/components/ui/segmented';
 import {
   type PurchaseOrder,
   type PurchaseOrderItem,
@@ -27,7 +27,7 @@ import {
   deleteInboundShipment,
   linkReceivingOrder,
 } from '@/actions/inboundShipments';
-import { getStageConfig, getShippingTypeLabel, getCustomsStatusLabel, INBOUND_STAGES } from '@/lib/inboundStages';
+import { getStageConfig, getShippingTypeLabel, INBOUND_STAGES } from '@/lib/inboundStages';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
 import CreateShipmentDialog from '../components/CreateShipmentDialog';
@@ -35,7 +35,13 @@ import ApprovalPanel from '@/components/ApprovalPanel';
 import ShareToChat from '@/components/ShareToChat';
 import RecordThread from '@/components/RecordThread';
 import { confirmDialog } from '@/lib/confirmDialog';
+import { formatMoney } from '@/lib/money';
+import { cn } from '@/lib/utils';
 import DetailHeader from '@/components/DetailHeader';
+import HeroPanel from '@/components/HeroPanel';
+import InfoRows from '@/components/InfoRows';
+import Panel from '@/components/Panel';
+import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_VARIANT, paymentStatusOf } from '../paymentStatus';
 
 interface Product {
   id: string;
@@ -59,15 +65,14 @@ interface Props {
   suppliers: Supplier[];
 }
 
-const PAYMENT_STATUS_MAP: Record<string, { label: string; color: string }> = {
-  unpaid: { label: '미결제', color: 'bg-red-100 text-red-700' },
-  partial: { label: '부분결제', color: 'bg-amber-100 text-amber-700' },
-  paid: { label: '결제완료', color: 'bg-green-100 text-green-700' },
-};
+const FIELD_LABEL = 'block text-[13px] text-gray-500';
+const FIELD_SELECT = 'mt-1 h-11 w-full rounded-md border border-input bg-white px-3 text-sm text-gray-900 sm:h-9';
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  KRW: '₩', USD: '$', CNY: '¥', EUR: '€', JPY: '¥',
-};
+// 외화 금액 옆에 붙일 원화 환산. 원화이거나 환율이 없으면 null
+function wonText(amount: number, currency: string, rate: number | null): string | null {
+  if (currency === 'KRW' || !rate || rate <= 0 || amount <= 0) return null;
+  return formatMoney(Math.round(amount * rate));
+}
 
 export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentDetails, products, suppliers }: Props) {
   const router = useRouter();
@@ -76,8 +81,7 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
 
   const currency = po.currency ?? 'KRW';
-  const symbol = CURRENCY_SYMBOLS[currency] ?? currency + ' ';
-  const paymentConfig = PAYMENT_STATUS_MAP[po.payment_status ?? 'unpaid'] ?? PAYMENT_STATUS_MAP.unpaid;
+  const paymentStatus = paymentStatusOf(po);
 
   // 품목 합계
   const itemsTotal = useMemo(() => {
@@ -85,6 +89,11 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
       return sum + (item.unit_cost ?? 0) * item.quantity;
     }, 0);
   }, [po.purchase_order_items]);
+
+  const totalTarget = po.total_amount ?? itemsTotal;
+  const totalPaid = po.purchase_order_payments.reduce((sum, p) => sum + p.amount, 0);
+  const paidPercent = totalTarget > 0 ? Math.min(100, (totalPaid / totalTarget) * 100) : 0;
+  const totalWon = wonText(totalTarget, currency, po.exchange_rate);
 
   const selectedItems = useMemo(() => {
     return po.purchase_order_items.filter((i) => selectedItemIds.has(i.id));
@@ -153,38 +162,62 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
   }));
 
   return (
-    <div className="space-y-6">
-      {/* 헤더 */}
+    <div className="space-y-5">
       <DetailHeader
         backHref="/receiving"
         backLabel="발주 관리"
         title={po.title}
         badges={
           <>
-            <Badge variant={po.status === 'approved' ? 'default' : 'secondary'}>
+            <Badge variant={po.status === 'approved' ? 'success' : 'secondary'}>
               {po.status === 'approved' ? '확정' : '초안'}
             </Badge>
-            <Badge className={paymentConfig.color}>{paymentConfig.label}</Badge>
+            <Badge variant={PAYMENT_STATUS_VARIANT[paymentStatus]}>{PAYMENT_STATUS_LABEL[paymentStatus]}</Badge>
           </>
         }
         meta={
           <>
-            {po.po_number && <span className="mr-3 font-mono">{po.po_number}</span>}
+            {po.po_number && <span className="mr-3">{po.po_number}</span>}
             <span className="mr-3">{po.companies?.name ?? po.supplier ?? '공급처 미지정'}</span>
             {dayjs(po.created_at).format('YYYY.MM.DD')}
           </>
         }
       >
         <ShareToChat entityType="purchase_order" entityId={po.id} label={po.title} />
-        <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
+        <Button variant="outline" className="h-11 text-red-700 hover:text-red-800 sm:h-9" onClick={handleDelete} disabled={isPending}>
           <Trash2 size={14} /> 삭제
         </Button>
         {po.status === 'draft' && (
-          <Button size="sm" onClick={handleFinalize} disabled={isPending}>
+          <Button className="h-11 sm:h-9" onClick={handleFinalize} disabled={isPending}>
             <CheckCircle size={14} /> 발주 확정
           </Button>
         )}
       </DetailHeader>
+
+      <HeroPanel
+        label="발주 금액"
+        headline={formatMoney(totalTarget, currency)}
+        note={totalWon ? `원화로 약 ${totalWon}` : undefined}
+      >
+        {totalTarget > 0 && (
+          <div className="w-full max-w-md">
+            <div
+              role="progressbar"
+              aria-label="결제 진행률"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(paidPercent)}
+              className="h-2.5 overflow-hidden rounded-full bg-white/15"
+            >
+              <div className="h-full rounded-full bg-sky-400" style={{ width: `${paidPercent}%` }} />
+            </div>
+            <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-[13px] text-blue-100 tabular-nums">
+              <span>{formatMoney(totalPaid, currency)} 결제함</span>
+              <span>{totalPaid >= totalTarget ? '남은 금액 없음' : `${formatMoney(totalTarget - totalPaid, currency)} 남음`}</span>
+            </p>
+          </div>
+        )}
+      </HeroPanel>
 
       {/* 승인 워크플로우 — 초안 상태일 때만 의미 있음 */}
       {po.status === 'draft' && (
@@ -196,74 +229,55 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
         />
       )}
 
-      {/* 발주 정보 (compact) + 통화 설정 */}
-      <PurchaseInfoCompact po={po} symbol={symbol} currency={currency} suppliers={suppliers} />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <div className="min-w-0 space-y-5">
+          <ItemsSection
+            po={po}
+            products={products}
+            currency={currency}
+            itemsTotal={itemsTotal}
+            selectedItemIds={selectedItemIds}
+            onToggleItem={toggleItem}
+            onToggleAll={toggleAll}
+            onCreateShipment={handleCreateShipmentFromItems}
+            onSyncTotal={syncTotalAmount}
+            selectedCount={selectedItems.length}
+          />
 
-      {/* 품목 + 결제 */}
-      <div className="grid grid-cols-1 md:grid-cols-[2fr_1fr] xl:grid-cols-[4fr_1fr] gap-4">
-        <ItemsSection
-          po={po}
-          products={products}
-          symbol={symbol}
-          currency={currency}
-          itemsTotal={itemsTotal}
-          selectedItemIds={selectedItemIds}
-          onToggleItem={toggleItem}
-          onToggleAll={toggleAll}
-          onCreateShipment={handleCreateShipmentFromItems}
-          onSyncTotal={syncTotalAmount}
-          selectedCount={selectedItems.length}
-        />
-        <PaymentSection po={po} symbol={symbol} itemsTotal={itemsTotal} />
+          <Panel
+            title="운송"
+            caption={shipmentDetails.length > 0 ? `${shipmentDetails.length}건` : undefined}
+            action={
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-11 sm:h-8"
+                onClick={() => { setSelectedItemIds(new Set()); setShowCreateShipment(true); }}
+              >
+                <Plus size={14} /> 운송 추가
+              </Button>
+            }
+          >
+            {shipmentDetails.length === 0 ? (
+              <p className="text-sm text-gray-500">아직 등록한 운송이 없습니다. 위에서 품목을 골라 바로 만들 수도 있습니다.</p>
+            ) : (
+              <ul className="divide-y divide-gray-100">
+                {shipmentDetails.map((shipment) => <ShipmentRow key={shipment.id} shipment={shipment} />)}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <PaymentSection po={po} currency={currency} itemsTotal={itemsTotal} />
+          <PurchaseInfo po={po} suppliers={suppliers} />
+        </div>
       </div>
 
-      {/* 운송 */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Truck size={16} />
-              운송
-              {shipmentDetails.length > 0 && (
-                <span className="text-xs bg-gray-100 text-gray-600 rounded-full px-2 py-0.5 font-normal">
-                  {shipmentDetails.length}건
-                </span>
-              )}
-            </CardTitle>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs"
-              onClick={() => { setSelectedItemIds(new Set()); setShowCreateShipment(true); }}
-            >
-              <Plus size={12} className="mr-1" />
-              운송 추가
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="p-3 pt-0">
-          {shipmentDetails.length === 0 ? (
-            <p className="py-6 text-center text-sm text-gray-400">
-              등록된 운송 건이 없습니다
-            </p>
-          ) : (
-            <div className="flex gap-3 overflow-x-auto pb-1 snap-x">
-              {shipmentDetails.map((shipment) => (
-                <div key={shipment.id} className="w-[260px] sm:w-[calc(50%-6px)] xl:w-[calc(25%-9px)] shrink-0 snap-start">
-                  <ShipmentCard shipment={shipment} />
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
       {/* 레코드 스레드 — 이 발주에 붙는 대화 + 역링크 (승인 요청도 여기 남는다) */}
-      <Card>
-        <CardContent className="py-4">
-          <RecordThread entityType="purchase_order" entityId={po.id} entityLabel={po.title} />
-        </CardContent>
-      </Card>
+      <Panel>
+        <RecordThread entityType="purchase_order" entityId={po.id} entityLabel={po.title} />
+      </Panel>
 
       {/* 운송 생성 다이얼로그 */}
       <CreateShipmentDialog
@@ -278,9 +292,9 @@ export default function PurchaseOrderDetailClient({ purchaseOrder: po, shipmentD
   );
 }
 
-// ─── 발주 정보 (compact) ───
+// ─── 발주 정보 ───
 
-function PurchaseInfoCompact({ po, symbol, currency, suppliers }: { po: PurchaseOrder; symbol: string; currency: string; suppliers: Supplier[] }) {
+function PurchaseInfo({ po, suppliers }: { po: PurchaseOrder; suppliers: Supplier[] }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -324,99 +338,78 @@ function PurchaseInfoCompact({ po, symbol, currency, suppliers }: { po: Purchase
 
   if (editing) {
     return (
-      <Card>
-        <CardHeader className="pb-2 pt-3 px-4">
-          <CardTitle className="text-xs font-semibold text-gray-500">발주 정보 수정</CardTitle>
-        </CardHeader>
-        <CardContent className="px-4 pb-4 pt-0 space-y-3">
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs text-gray-500">PO번호</label>
-              <Input value={form.po_number} onChange={(e) => setForm({ ...form, po_number: e.target.value })} placeholder="PO-2026-001" className="h-8 text-sm" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-gray-500">공급처</label>
-              <select value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="w-full h-8 rounded-md border px-2 text-sm">
-                <option value="">선택 안함</option>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
+      <Panel title="발주 정보 수정">
+        <div className="space-y-3">
+          <label className={FIELD_LABEL}>
+            발주번호
+            <Input value={form.po_number} onChange={(e) => setForm({ ...form, po_number: e.target.value })} placeholder="PO-2026-001" className="mt-1 h-11 text-gray-900 sm:h-9" />
+          </label>
+          <label className={FIELD_LABEL}>
+            공급처
+            <select value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className={FIELD_SELECT}>
+              <option value="">선택 안 함</option>
+              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={FIELD_LABEL}>
+              통화
+              <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className={FIELD_SELECT}>
+                <option value="KRW">KRW (원)</option>
+                <option value="USD">USD ($)</option>
+                <option value="CNY">CNY (¥)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="JPY">JPY (¥)</option>
               </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs text-gray-500">통화</label>
-                <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className="w-full h-8 rounded-md border px-2 text-sm">
-                  <option value="KRW">KRW (원)</option>
-                  <option value="USD">USD ($)</option>
-                  <option value="CNY">CNY (¥)</option>
-                  <option value="EUR">EUR (€)</option>
-                  <option value="JPY">JPY (¥)</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs text-gray-500">환율</label>
-                <Input type="number" value={form.exchange_rate} onChange={(e) => setForm({ ...form, exchange_rate: e.target.value })} placeholder="0" className="h-8 text-sm" />
-              </div>
-            </div>
+            </label>
+            <label className={FIELD_LABEL}>
+              환율
+              <Input type="number" value={form.exchange_rate} onChange={(e) => setForm({ ...form, exchange_rate: e.target.value })} placeholder="0" className="mt-1 h-11 text-gray-900 sm:h-9" />
+            </label>
           </div>
-          <div className="space-y-1">
-            <label className="text-xs text-gray-500">메모</label>
-            <textarea value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} rows={2} className="w-full rounded-md border px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" />
-          </div>
+          <label className={FIELD_LABEL}>
+            메모
+            <textarea value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} rows={3} className="mt-1 w-full resize-none rounded-md border border-input bg-white px-3 py-2 text-sm text-gray-900" />
+          </label>
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={() => setEditing(false)} className="h-7 text-xs">취소</Button>
-            <Button size="sm" onClick={handleSave} disabled={isPending} className="h-7 text-xs bg-[#1e2a3a] hover:bg-[#2a3a4a]">저장</Button>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={() => setEditing(false)}>취소</Button>
+            <Button className="h-11 sm:h-9" onClick={handleSave} disabled={isPending}>저장</Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </Panel>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-2 pt-3 px-4">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-xs font-semibold text-gray-500">발주 정보</CardTitle>
-          <button onClick={startEdit} className="text-gray-300 hover:text-gray-600 transition-colors shrink-0">
-            <Pencil size={12} />
-          </button>
-        </div>
-      </CardHeader>
-      <CardContent className="px-4 pb-3 pt-0">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5">
-          <InfoField label="PO번호" value={po.po_number} />
-          <InfoField label="공급처" value={supplierName} />
-          <InfoField label="통화" value={po.currency} />
-          <InfoField label="환율" value={po.exchange_rate != null ? `₩${po.exchange_rate.toLocaleString()} = 1 ${po.currency ?? 'KRW'}` : null} />
-          {po.memo && <div className="sm:col-span-2"><InfoField label="메모" value={po.memo} /></div>}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function InfoField({ label, value }: { label: string; value: string | null | undefined }) {
-  return (
-    <div className="flex items-center gap-2 py-0.5">
-      <span className="text-gray-400 text-xs w-12 shrink-0">{label}</span>
-      <span className={`text-sm ${value ? 'text-gray-900 font-medium' : 'text-gray-300'}`}>
-        {value ?? '-'}
-      </span>
-    </div>
+    <Panel
+      title="발주 정보"
+      action={<Button variant="ghost" size="sm" className="-my-1 h-11 text-gray-600 sm:h-8" onClick={startEdit}>수정</Button>}
+    >
+      <InfoRows
+        rows={[
+          { label: '발주번호', value: po.po_number },
+          { label: '공급처', value: supplierName },
+          { label: '통화', value: po.currency },
+          { label: '환율', value: po.exchange_rate != null ? `1 ${po.currency ?? 'KRW'} = ${formatMoney(po.exchange_rate)}` : null },
+          { label: '메모', value: po.memo && <span className="whitespace-pre-wrap">{po.memo}</span> },
+        ]}
+      />
+    </Panel>
   );
 }
 
 // ─── 품목 섹션 ───
 
+// 좁은 화면: 체크칸 + 내용 두 줄 / 넓은 화면: 표처럼 여섯 칸
+const ITEM_GRID = 'grid grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-5 sm:grid-cols-[20px_minmax(0,1fr)_56px_100px_120px_64px]';
+
 function ItemsSection({
-  po, products, symbol, currency, itemsTotal,
+  po, products, currency, itemsTotal,
   selectedItemIds, onToggleItem, onToggleAll,
   onCreateShipment, onSyncTotal, selectedCount,
 }: {
   po: PurchaseOrder;
   products: Product[];
-  symbol: string;
   currency: string;
   itemsTotal: number;
   selectedItemIds: Set<string>;
@@ -484,178 +477,115 @@ function ItemsSection({
 
   return (
     <>
-    <Card>
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Package size={16} />
-            품목
-            <span className="text-xs text-gray-400 font-normal">
-              {po.purchase_order_items.length}종
-            </span>
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            {selectedCount > 0 && (
-              <Button size="sm" className="h-7 text-xs bg-[#1e2a3a] hover:bg-[#2a3a4a]" onClick={onCreateShipment}>
-                <Truck size={12} className="mr-1" />
-                선택 품목 → 운송 추가 ({selectedCount})
-              </Button>
-            )}
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-        {/* 테이블 헤더 */}
-        <div className="grid grid-cols-[40px_1fr_100px_120px_100px_40px] items-center px-4 py-2 border-b bg-gray-50 text-xs text-gray-500 font-medium min-w-[540px]">
-          <div>
-            <input
-              type="checkbox"
-              checked={allSelected}
-              onChange={onToggleAll}
-              className="h-3.5 w-3.5"
-            />
-          </div>
-          <div>제품명</div>
-          <div className="text-right">수량</div>
-          <div className="text-right">단가 ({currency})</div>
-          <div className="text-right">소계</div>
-          <div />
-        </div>
-
-        {/* 품목 행 */}
-        {po.purchase_order_items.map((item) => {
-          const isEditing = editingItemId === item.id;
-          const subtotal = (item.unit_cost ?? 0) * item.quantity;
-
-          return (
-            <div
-              key={item.id}
-              className={`grid grid-cols-[40px_1fr_100px_120px_100px_40px] items-center px-4 py-2.5 border-b last:border-0 group transition-colors min-w-[540px] ${
-                selectedItemIds.has(item.id) ? 'bg-blue-50/50' : 'hover:bg-gray-50/50'
-              }`}
-            >
-              <div>
-                <input
-                  type="checkbox"
-                  checked={selectedItemIds.has(item.id)}
-                  onChange={() => onToggleItem(item.id)}
-                  className="h-3.5 w-3.5"
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">{item.products?.name ?? '?'}</p>
-                <p className="text-[10px] text-gray-400 font-mono">{item.products?.barcode}</p>
-              </div>
-              {(() => {
-                const rate = po.exchange_rate;
-                const showKrw = currency !== 'KRW' && rate != null && rate > 0;
-                const krwUnit = showKrw && item.unit_cost != null ? Math.round(item.unit_cost * rate) : null;
-                const krwSubtotal = showKrw && subtotal > 0 ? Math.round(subtotal * rate) : null;
-
-                if (isEditing) return (
-                  <>
-                    <div className="text-right">
-                      <Input
-                        type="number" min={1}
-                        value={editQty}
-                        onChange={(e) => setEditQty(parseInt(e.target.value) || 1)}
-                        className="h-7 w-20 text-xs text-right ml-auto"
-                      />
-                    </div>
-                    <div className="text-right">
-                      <Input
-                        type="number" min={0}
-                        value={editUnitCost}
-                        onChange={(e) => setEditUnitCost(e.target.value)}
-                        placeholder="0"
-                        className="h-7 w-24 text-xs text-right ml-auto"
-                      />
-                    </div>
-                    <div className="text-right flex items-center justify-end gap-1">
-                      <button onClick={() => saveEditItem(item.id)} disabled={isPending} className="text-green-600 hover:text-green-800"><Check size={14} /></button>
-                      <button onClick={() => setEditingItemId(null)} className="text-gray-400 hover:text-gray-600"><X size={14} /></button>
-                    </div>
-                  </>
-                );
-
-                return (
-                  <>
-                    <div className="text-right text-sm tabular-nums">{item.quantity.toLocaleString()}</div>
-                    <div className="text-right">
-                      <div className="text-sm tabular-nums text-gray-600">
-                        {item.unit_cost != null ? `${symbol}${item.unit_cost.toLocaleString()}` : <span className="text-gray-300">-</span>}
-                      </div>
-                      {krwUnit != null && (
-                        <div className="text-[10px] tabular-nums text-gray-400">₩{krwUnit.toLocaleString()}</div>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm tabular-nums font-medium">
-                        {subtotal > 0 ? `${symbol}${subtotal.toLocaleString()}` : <span className="text-gray-300">-</span>}
-                      </div>
-                      {krwSubtotal != null && (
-                        <div className="text-[10px] tabular-nums text-gray-400">₩{krwSubtotal.toLocaleString()}</div>
-                      )}
-                    </div>
-                  </>
-                );
-              })()}
-              <div className="flex items-center justify-end gap-0.5">
-                {!isEditing && (
-                  <>
-                    <button onClick={() => startEditItem(item)} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-gray-600 transition-opacity p-0.5">
-                      <Pencil size={12} />
-                    </button>
-                    <button onClick={() => handleRemoveItem(item.id)} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 transition-opacity p-0.5">
-                      <Trash2 size={12} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* 합계 */}
-        {po.purchase_order_items.length > 0 && (
-          <div className="grid grid-cols-[40px_1fr_100px_120px_100px_40px] items-center px-4 py-3 border-t bg-gray-50 min-w-[540px]">
-            <div />
-            <div className="text-sm font-semibold text-gray-700">합계</div>
-            <div className="text-right text-sm tabular-nums text-gray-500">
-              {po.purchase_order_items.reduce((s, i) => s + i.quantity, 0).toLocaleString()}
-            </div>
-            <div />
-            <div className="text-right">
-              <div className="text-sm tabular-nums font-bold">{symbol}{itemsTotal.toLocaleString()}</div>
-              {currency !== 'KRW' && po.exchange_rate != null && po.exchange_rate > 0 && (
-                <div className="text-[10px] tabular-nums text-gray-400">₩{Math.round(itemsTotal * po.exchange_rate).toLocaleString()}</div>
-              )}
-            </div>
-            <div>
-              {po.total_amount !== itemsTotal && itemsTotal > 0 && (
-                <button onClick={onSyncTotal} className="text-blue-500 hover:text-blue-700 transition-colors p-0.5" title="총 금액 동기화">
-                  <Check size={12} />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        </div>
-        {/* 품목 추가 버튼 */}
-        <div className="px-4 py-3 border-t">
+    <Panel
+      title="품목"
+      caption={`${po.purchase_order_items.length}종`}
+      flush
+      action={
+        <span className="flex flex-wrap gap-2">
+          {selectedCount > 0 && (
+            <Button size="sm" className="h-11 sm:h-8" onClick={onCreateShipment}>고른 {selectedCount}종으로 운송 추가</Button>
+          )}
           <Button
             size="sm"
             variant="outline"
-            className="w-full h-8 text-xs"
+            className="h-11 sm:h-8"
             onClick={() => { setAddProductId(''); setAddQty(1); setAddUnitCost(''); setShowAddDialog(true); }}
           >
-            <Plus size={12} className="mr-1" />
-            품목 추가
+            <Plus size={14} /> 품목 추가
           </Button>
-        </div>
-      </CardContent>
-    </Card>
+        </span>
+      }
+    >
+      {po.purchase_order_items.length === 0 ? (
+        <p className="px-5 pb-5 text-sm text-gray-500">아직 품목이 없습니다</p>
+      ) : (
+        <>
+          <div className={cn(ITEM_GRID, 'border-y border-gray-100 py-1 text-[13px] text-gray-500 sm:py-2.5')}>
+            <label className="-m-3 grid h-11 w-11 place-items-center">
+              <input type="checkbox" aria-label="품목 모두 선택" checked={allSelected} onChange={onToggleAll} className="h-4 w-4 accent-primary" />
+            </label>
+            <span>제품</span>
+            <span className="hidden text-right sm:block">수량</span>
+            <span className="hidden text-right sm:block">단가</span>
+            <span className="hidden text-right sm:block">소계</span>
+            <span className="hidden sm:block" />
+          </div>
+
+          <ul className="divide-y divide-gray-100">
+            {po.purchase_order_items.map((item) => {
+              const isEditing = editingItemId === item.id;
+              const name = item.products?.name ?? '이름 없는 제품';
+              const subtotal = (item.unit_cost ?? 0) * item.quantity;
+              const wonUnit = wonText(item.unit_cost ?? 0, currency, po.exchange_rate);
+              const wonSubtotal = wonText(subtotal, currency, po.exchange_rate);
+              const unitText = item.unit_cost != null ? formatMoney(item.unit_cost, currency) : '-';
+
+              return (
+                <li key={item.id} className={cn(ITEM_GRID, 'py-3 text-sm transition-colors', selectedItemIds.has(item.id) ? 'bg-blue-50' : 'hover:bg-[#f5f7fb]')}>
+                  <label className="-m-3 grid h-11 w-11 place-items-center self-center">
+                    <input type="checkbox" aria-label={`${name} 선택`} checked={selectedItemIds.has(item.id)} onChange={() => onToggleItem(item.id)} className="h-4 w-4 accent-primary" />
+                  </label>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-gray-900">{name}</p>
+                    <p className="truncate text-[13px] text-gray-500">{item.products?.barcode}</p>
+                  </div>
+
+                  {isEditing ? (
+                    <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-span-4 sm:col-start-auto sm:justify-end">
+                      <Input type="number" min={1} aria-label="수량" value={editQty} onChange={(e) => setEditQty(parseInt(e.target.value) || 1)} className="h-11 w-20 text-right sm:h-9" />
+                      <Input type="number" min={0} aria-label={`단가 (${currency})`} value={editUnitCost} onChange={(e) => setEditUnitCost(e.target.value)} placeholder="0" className="h-11 w-28 text-right sm:h-9" />
+                      <Button size="sm" className="h-11 sm:h-9" onClick={() => saveEditItem(item.id)} disabled={isPending}>저장</Button>
+                      <Button size="sm" variant="ghost" className="h-11 sm:h-9" onClick={() => setEditingItemId(null)}>취소</Button>
+                    </div>
+                  ) : (
+                    <div className="col-start-2 flex items-center justify-between gap-2 tabular-nums sm:contents">
+                      <span className="text-[13px] text-gray-600 sm:hidden">{item.quantity.toLocaleString()}개, {unitText}</span>
+                      <span className="hidden text-right sm:block">{item.quantity.toLocaleString()}</span>
+                      <span className="hidden text-right text-gray-700 sm:block">
+                        {unitText}
+                        {wonUnit && <span className="block text-[13px] text-gray-500">{wonUnit}</span>}
+                      </span>
+                      <span className="ml-auto text-right font-semibold text-gray-900">
+                        {subtotal > 0 ? formatMoney(subtotal, currency) : '-'}
+                        {wonSubtotal && <span className="block text-[13px] font-normal text-gray-500">{wonSubtotal}</span>}
+                      </span>
+                      <span className="flex justify-end">
+                        <Button variant="ghost" aria-label={`${name} 수정`} className="h-11 w-9 px-0 text-gray-500 hover:text-gray-900 sm:h-8 sm:w-8" onClick={() => startEditItem(item)}>
+                          <Pencil size={14} />
+                        </Button>
+                        <Button variant="ghost" aria-label={`${name} 삭제`} className="h-11 w-9 px-0 text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8" disabled={isPending} onClick={() => handleRemoveItem(item.id)}>
+                          <Trash2 size={14} />
+                        </Button>
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-gray-100 px-5 py-4">
+            <span className="text-[13px] text-gray-500">
+              모두 {po.purchase_order_items.reduce((s, i) => s + i.quantity, 0).toLocaleString()}개
+            </span>
+            <span className="text-right">
+              <span className="mr-3 text-sm text-gray-500">품목 합계</span>
+              <span className="text-lg font-semibold tracking-tight text-gray-900 tabular-nums">{formatMoney(itemsTotal, currency)}</span>
+            </span>
+          </div>
+
+          {po.total_amount !== itemsTotal && itemsTotal > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-amber-50 px-5 py-3">
+              <p className="text-[13px] text-amber-950">
+                {po.total_amount == null ? '발주 금액이 아직 저장되지 않았습니다' : `저장된 발주 금액(${formatMoney(po.total_amount, currency)})과 품목 합계가 다릅니다`}
+              </p>
+              <Button size="sm" variant="outline" className="h-11 sm:h-8" onClick={onSyncTotal}>품목 합계로 맞추기</Button>
+            </div>
+          )}
+        </>
+      )}
+    </Panel>
 
     {/* 품목 추가 다이얼로그 */}
     <Dialog open={showAddDialog} onOpenChange={(v) => !v && setShowAddDialog(false)}>
@@ -665,29 +595,29 @@ function ItemsSection({
           <DialogDescription className="sr-only">품목 정보 입력</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
-          <div className="space-y-1.5">
-            <label className="text-xs text-gray-500">제품</label>
-            <select value={addProductId} onChange={(e) => setAddProductId(e.target.value)} className="w-full h-9 rounded-md border px-2 text-sm">
+          <label className={FIELD_LABEL}>
+            제품
+            <select value={addProductId} onChange={(e) => setAddProductId(e.target.value)} className={FIELD_SELECT}>
               <option value="">제품 선택</option>
               {products.filter((p) => !po.purchase_order_items.some((i) => i.product_id === p.id)).map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
-          </div>
+          </label>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs text-gray-500">수량</label>
-              <Input type="number" min={1} value={addQty} onChange={(e) => setAddQty(parseInt(e.target.value) || 1)} className="h-9 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs text-gray-500">단가 ({currency})</label>
-              <Input type="number" min={0} value={addUnitCost} onChange={(e) => setAddUnitCost(e.target.value)} placeholder="0" className="h-9 text-sm" />
-            </div>
+            <label className={FIELD_LABEL}>
+              수량
+              <Input type="number" min={1} value={addQty} onChange={(e) => setAddQty(parseInt(e.target.value) || 1)} className="mt-1 h-11 text-gray-900 sm:h-9" />
+            </label>
+            <label className={FIELD_LABEL}>
+              단가 ({currency})
+              <Input type="number" min={0} value={addUnitCost} onChange={(e) => setAddUnitCost(e.target.value)} placeholder="0" className="mt-1 h-11 text-gray-900 sm:h-9" />
+            </label>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setShowAddDialog(false)}>취소</Button>
-          <Button onClick={handleAddItem} disabled={!addProductId || isPending} className="bg-[#1e2a3a] hover:bg-[#2a3a4a]">
+          <Button onClick={handleAddItem} disabled={!addProductId || isPending}>
             {isPending ? '추가 중...' : '추가'}
           </Button>
         </DialogFooter>
@@ -699,7 +629,7 @@ function ItemsSection({
 
 // ─── 결제 섹션 ───
 
-function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol: string; itemsTotal: number }) {
+function PaymentSection({ po, currency, itemsTotal }: { po: PurchaseOrder; currency: string; itemsTotal: number }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const [showDialog, setShowDialog] = useState(false);
@@ -770,93 +700,55 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
     });
   }
 
-  const paidPercent = totalTarget > 0 ? Math.min(100, (totalPaid / totalTarget) * 100) : 0;
-
   return (
     <>
-      <Card className="h-fit">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <DollarSign size={16} />
-            결제
-            {totalTarget > 0 && (
-              <span className="text-xs text-gray-400 font-normal">
-                {Math.round(paidPercent)}%
-              </span>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-3 pt-0 space-y-3">
-          {/* 진행률 바 */}
-          {totalTarget > 0 && (
-            <div className="space-y-1.5">
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div
-                  className="bg-[#1e2a3a] h-2 rounded-full transition-all"
-                  style={{ width: `${paidPercent}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs tabular-nums text-gray-400">
-                <span>{symbol}{totalPaid.toLocaleString()}</span>
-                <span>{symbol}{totalTarget.toLocaleString()}</span>
-              </div>
-            </div>
-          )}
-
-          {/* 결제 로그 */}
-          {po.purchase_order_payments.length === 0 && totalTarget === 0 && (
-            <p className="text-xs text-center text-gray-300 py-2">기록 없음</p>
-          )}
-          {po.purchase_order_payments.length > 0 && (
-            <div className="space-y-1.5">
-              {po.purchase_order_payments.map((payment) => (
-                <div key={payment.id} className="flex items-start gap-2 text-sm group">
-                  <div className="w-1.5 h-1.5 rounded-full bg-green-400 shrink-0 mt-1.5" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium tabular-nums">{symbol}{payment.amount.toLocaleString()}</span>
-                      {payment.label && <span className="text-xs text-gray-400 truncate">{payment.label}</span>}
-                    </div>
-                    <span className="text-xs text-gray-400">
-                      {dayjs(payment.paid_at).format('YY.MM.DD')}
-                      {payment.method && ` · ${payment.method}`}
-                    </span>
-                  </div>
-                  <button onClick={() => handleRemovePayment(payment.id)} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 transition-opacity shrink-0 mt-0.5">
-                    <Trash2 size={12} />
-                  </button>
+      <Panel title="결제" caption={po.purchase_order_payments.length > 0 ? `${po.purchase_order_payments.length}번 냈음` : undefined}>
+        {po.purchase_order_payments.length === 0 ? (
+          <p className="text-sm text-gray-500">아직 결제한 기록이 없습니다</p>
+        ) : (
+          <ul className="-my-1 divide-y divide-gray-100">
+            {po.purchase_order_payments.map((payment) => (
+              <li key={payment.id} className="flex items-center gap-2 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatMoney(payment.amount, currency)}</p>
+                  <p className="text-[13px] break-words text-gray-500">
+                    {[dayjs(payment.paid_at).format('YYYY.MM.DD'), payment.label, payment.method].filter(Boolean).join(', ')}
+                  </p>
                 </div>
-              ))}
-            </div>
-          )}
+                <Button
+                  variant="ghost"
+                  aria-label={`${formatMoney(payment.amount, currency)} 결제 기록 삭제`}
+                  className="h-11 w-11 px-0 text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8"
+                  disabled={isPending}
+                  onClick={() => handleRemovePayment(payment.id)}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
 
-          {/* 액션 */}
-          {remaining > 0 ? (
-            <div className="space-y-1.5">
-              <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={() => openDialog('full')}>
-                일괄 ({symbol}{remaining.toLocaleString()})
-              </Button>
-              <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={() => openDialog('partial')}>
-                부분 결제
-              </Button>
-            </div>
-          ) : totalTarget > 0 ? (
-            <p className="text-sm text-green-600 font-medium text-center">결제 완료</p>
-          ) : (
-            <Button size="sm" variant="outline" className="w-full h-8 text-xs" onClick={() => openDialog('partial')}>
-              <Plus size={12} className="mr-1" />
-              결제 추가
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+        {remaining > 0 ? (
+          <div className="mt-4 flex flex-col gap-2">
+            <Button className="h-11 sm:h-9" onClick={() => openDialog('full')}>남은 {formatMoney(remaining, currency)} 결제</Button>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={() => openDialog('partial')}>일부만 결제</Button>
+          </div>
+        ) : totalTarget > 0 ? (
+          <p className="mt-4 text-sm font-medium text-emerald-700">모두 결제했습니다</p>
+        ) : (
+          <Button variant="outline" className="mt-4 h-11 w-full sm:h-9" onClick={() => openDialog('partial')}>
+            <Plus size={14} /> 결제 추가
+          </Button>
+        )}
+      </Panel>
 
       {/* 결제 다이얼로그 */}
       <Dialog open={showDialog} onOpenChange={(v) => !v && setShowDialog(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {payMode === 'full' ? '일괄 결제' : payMode === 'items' ? '품목 선택 결제' : '부분 결제'}
+              {payMode === 'full' ? '남은 금액 결제' : '일부만 결제'}
             </DialogTitle>
             <DialogDescription className="sr-only">결제 정보 입력</DialogDescription>
           </DialogHeader>
@@ -864,20 +756,12 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
           <div className="space-y-4 py-2">
             {/* 모드 선택 탭 */}
             {payMode !== 'full' && (
-              <div className="flex gap-1 p-1 bg-gray-100 rounded-lg">
-                <button
-                  onClick={() => setPayMode('partial')}
-                  className={`flex-1 text-xs py-1.5 rounded-md transition-colors ${payMode === 'partial' ? 'bg-white shadow-sm font-medium' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                  금액 입력
-                </button>
-                <button
-                  onClick={() => setPayMode('items')}
-                  className={`flex-1 text-xs py-1.5 rounded-md transition-colors ${payMode === 'items' ? 'bg-white shadow-sm font-medium' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                  품목 선택
-                </button>
-              </div>
+              <Segmented
+                label="결제 금액 정하는 방법"
+                value={payMode}
+                onChange={setPayMode}
+                options={[['partial', '금액 입력'], ['items', '품목 선택']]}
+              />
             )}
 
             {/* 품목 선택 모드 */}
@@ -886,17 +770,17 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
                 {po.purchase_order_items.map((item) => {
                   const subtotal = (item.unit_cost ?? 0) * item.quantity;
                   return (
-                    <label key={item.id} className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-gray-50 cursor-pointer text-sm">
+                    <label key={item.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-[#f5f7fb]">
                       <input
                         type="checkbox"
                         checked={selectedPayItemIds.has(item.id)}
                         onChange={() => togglePayItem(item.id)}
-                        className="h-3.5 w-3.5"
+                        className="h-4 w-4 accent-primary"
                       />
                       <span className="flex-1 truncate">{item.products?.name ?? '?'}</span>
-                      <span className="text-xs text-gray-400">{item.quantity}개</span>
-                      <span className="text-xs tabular-nums font-medium">
-                        {subtotal > 0 ? `${symbol}${subtotal.toLocaleString()}` : '-'}
+                      <span className="text-[13px] text-gray-500">{item.quantity}개</span>
+                      <span className="font-medium tabular-nums">
+                        {subtotal > 0 ? formatMoney(subtotal, currency) : '-'}
                       </span>
                     </label>
                   );
@@ -904,7 +788,7 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
                 {selectedPayItemIds.size > 0 && (
                   <div className="flex items-center justify-between pt-2 border-t text-sm font-semibold">
                     <span>합계</span>
-                    <span className="tabular-nums">{symbol}{selectedItemsAmount.toLocaleString()}</span>
+                    <span className="tabular-nums">{formatMoney(selectedItemsAmount, currency)}</span>
                   </div>
                 )}
               </div>
@@ -912,27 +796,21 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
 
             {/* 금액 입력 (full / partial 모드) */}
             {payMode !== 'items' && (
-              <div className="space-y-1.5">
-                <label className="text-xs text-gray-500">결제 금액</label>
-                <Input
-                  type="number"
-                  placeholder="금액"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="h-9 text-sm"
-                />
-              </div>
+              <label className={FIELD_LABEL}>
+                결제 금액 ({currency})
+                <Input type="number" placeholder="금액" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="mt-1 h-11 text-gray-900 sm:h-9" />
+              </label>
             )}
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs text-gray-500">결제 방식</label>
-                <Input placeholder="T/T, L/C 등" value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="h-9 text-sm" />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs text-gray-500">라벨</label>
-                <Input placeholder="계약금, 잔금 등" value={payLabel} onChange={(e) => setPayLabel(e.target.value)} className="h-9 text-sm" />
-              </div>
+              <label className={FIELD_LABEL}>
+                결제 방식
+                <Input placeholder="T/T, L/C 등" value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="mt-1 h-11 text-gray-900 sm:h-9" />
+              </label>
+              <label className={FIELD_LABEL}>
+                이름표
+                <Input placeholder="계약금, 잔금 등" value={payLabel} onChange={(e) => setPayLabel(e.target.value)} className="mt-1 h-11 text-gray-900 sm:h-9" />
+              </label>
             </div>
           </div>
 
@@ -941,9 +819,8 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
             <Button
               onClick={handleAddPayment}
               disabled={isPending || (payMode === 'items' ? selectedItemsAmount <= 0 : !payAmount || parseFloat(payAmount) <= 0)}
-              className="bg-[#1e2a3a] hover:bg-[#2a3a4a]"
             >
-              {isPending ? '처리 중...' : payMode === 'items' ? `${symbol}${selectedItemsAmount.toLocaleString()} 결제` : '결제 기록 추가'}
+              {isPending ? '처리 중...' : payMode === 'items' ? `${formatMoney(selectedItemsAmount, currency)} 결제` : '결제 기록 추가'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -954,7 +831,7 @@ function PaymentSection({ po, symbol, itemsTotal }: { po: PurchaseOrder; symbol:
 
 // ─── 운송 행 ───
 
-function ShipmentCard({ shipment }: { shipment: InboundShipmentDetail }) {
+function ShipmentRow({ shipment }: { shipment: InboundShipmentDetail }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const [newStage, setNewStage] = useState('');
@@ -967,7 +844,7 @@ function ShipmentCard({ shipment }: { shipment: InboundShipmentDetail }) {
     startTransition(async () => {
       const res = await changeShipmentStage(shipment.id, newStage);
       if (res.error) { toast.error(res.error); return; }
-      toast.success('스테이지 변경');
+      toast.success('운송 단계를 바꿨습니다');
       setNewStage('');
       router.refresh();
     });
@@ -993,76 +870,61 @@ function ShipmentCard({ shipment }: { shipment: InboundShipmentDetail }) {
   }
 
   return (
-    <Card className="group relative h-full">
-      <CardContent className="p-3 space-y-2">
-        {/* 헤더 */}
-        <div className="flex items-start justify-between gap-1">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-medium text-xs truncate">{shipment.title}</span>
-              <Badge className={`${stageConfig.color} text-[10px] px-1.5 py-0`}>{stageConfig.label}</Badge>
-            </div>
-            <div className="flex items-center gap-2 text-[10px] text-gray-400 mt-0.5">
-              {shipment.shipping_type && <span>{getShippingTypeLabel(shipment.shipping_type)}</span>}
-              {shipment.bl_number && <span className="font-mono">B/L {shipment.bl_number}</span>}
-              {shipment.estimated_arrival && <span>ETA {dayjs(shipment.estimated_arrival).format('MM/DD')}</span>}
-            </div>
-          </div>
-          <button onClick={handleDeleteShipment} disabled={isPending} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 transition-opacity shrink-0">
-            <Trash2 size={12} />
-          </button>
+    <li className="py-4 first:pt-0 last:pb-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium text-gray-900">{shipment.title}</span>
+            <Badge className={stageConfig.color}>{stageConfig.label}</Badge>
+          </p>
+          <p className="mt-0.5 text-[13px] text-gray-500">
+            {[
+              shipment.shipping_type && getShippingTypeLabel(shipment.shipping_type),
+              shipment.bl_number && `B/L ${shipment.bl_number}`,
+              shipment.estimated_arrival && `${dayjs(shipment.estimated_arrival).format('M월 D일')} 도착 예정`,
+            ].filter(Boolean).join(', ')}
+          </p>
         </div>
+        <Button
+          variant="ghost"
+          aria-label={`${shipment.title} 삭제`}
+          className="h-11 w-11 shrink-0 px-0 text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8"
+          onClick={handleDeleteShipment}
+          disabled={isPending}
+        >
+          <Trash2 size={14} />
+        </Button>
+      </div>
 
-        {/* 품목 */}
-        {items.length > 0 && (
-          <div className="bg-gray-50 rounded p-2 space-y-0.5">
-            {items.map((item) => (
-              <div key={item.id} className="flex items-center gap-1.5 text-[11px]">
-                <span className="flex-1 truncate text-gray-600">{item.products?.name ?? '?'}</span>
-                <span className="tabular-nums text-gray-500 shrink-0">{item.quantity.toLocaleString()}개</span>
-              </div>
-            ))}
-          </div>
+      {items.length > 0 && (
+        <p className="mt-1.5 text-sm text-gray-700">
+          {items.map((item) => `${item.products?.name ?? '이름 없는 제품'} ${item.quantity.toLocaleString()}개`).join(', ')}
+        </p>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {shipment.receiving_order_id ? (
+          <Button asChild size="sm" variant="outline" className="h-11 sm:h-8">
+            <Link href={`/receiving-orders/${shipment.receiving_order_id}`}>입고지시서 보기</Link>
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" className="h-11 sm:h-8" onClick={handleLinkReceiving} disabled={isPending || items.length === 0}>
+            입고지시서 만들기
+          </Button>
         )}
-
-        {/* 하단: 입고 + 스테이지 */}
-        <div className="flex items-center gap-1.5">
-          {shipment.receiving_order_id ? (
-            <Link
-              href={`/receiving-orders/${shipment.receiving_order_id}`}
-              className="text-green-600 text-[10px] font-medium flex items-center gap-0.5 hover:underline"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Check size={10} />
-              입고연결
-              <ExternalLink size={9} />
-            </Link>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleLinkReceiving}
-              disabled={isPending || items.length === 0}
-              className="h-6 text-[10px] px-1.5"
-            >
-              입고생성
-            </Button>
-          )}
-          <div className="flex items-center gap-1 ml-auto">
-            <select value={newStage} onChange={(e) => setNewStage(e.target.value)} className="h-6 rounded border px-1 text-[10px] max-w-[90px]">
-              <option value="">스테이지</option>
-              {INBOUND_STAGES.filter((s) => s.key !== shipment.stage).map((s) => (
-                <option key={s.key} value={s.key}>{s.label}</option>
-              ))}
-            </select>
-            {newStage && (
-              <Button size="sm" variant="outline" onClick={handleStageChange} disabled={isPending} className="h-6 text-[10px] px-1.5">
-                변경
-              </Button>
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+        <select
+          aria-label={`${shipment.title} 운송 단계 바꾸기`}
+          value={newStage}
+          onChange={(e) => setNewStage(e.target.value)}
+          className="h-11 rounded-md border border-input bg-white px-2.5 text-sm text-gray-700 sm:h-8 sm:text-[13px]"
+        >
+          <option value="">단계 바꾸기</option>
+          {INBOUND_STAGES.filter((s) => s.key !== shipment.stage).map((s) => (
+            <option key={s.key} value={s.key}>{s.label}</option>
+          ))}
+        </select>
+        {newStage && <Button size="sm" className="h-11 sm:h-8" onClick={handleStageChange} disabled={isPending}>변경</Button>}
+      </div>
+    </li>
   );
 }

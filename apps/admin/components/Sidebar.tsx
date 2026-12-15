@@ -145,17 +145,6 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
   const positionLabel = positionLabels[role.position] ?? role.position;
   const departmentLabel = departmentLabels[role.department] ?? role.department;
 
-  // 접힌 상태의 이름표. 감싸는 구조는 항상 같게 둔다 — 펼쳐지는 순간 버튼이 다시 만들어지면 누르던 클릭이 사라진다.
-  // 커서를 올리면 사이드바가 먼저 펼쳐지므로 이름표는 주로 키보드 이동용이다.
-  function withTooltip(content: React.ReactNode, label: string, mini: boolean) {
-    return (
-      <Tooltip delayDuration={600}>
-        <TooltipTrigger asChild>{content}</TooltipTrigger>
-        {mini && <TooltipContent side="right" sideOffset={8}>{label}</TooltipContent>}
-      </Tooltip>
-    );
-  }
-
   function itemClass(mini: boolean, desktop: boolean) {
     return cn(
       'relative z-[1] flex items-center gap-3 text-sm font-medium whitespace-nowrap transition-colors duration-200',
@@ -208,7 +197,7 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
               )}
               {!isCollapsed && (
                 <div className="flex flex-col gap-0.5">
-                  {group.label === '물류관리' && withTooltip(
+                  {group.label === '물류관리' && (
                     <button
                       onClick={() => { setFinderOpen(true); setOpen(false); }}
                       aria-label="재고 위치 찾기"
@@ -216,52 +205,42 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
                     >
                       <Search size={18} />
                       {!mini && '재고 위치 찾기'}
-                    </button>,
-                    '재고 위치 찾기',
-                    mini,
+                    </button>
                   )}
                   {group.items.map(({ href, label, icon: Icon, external }) => {
                     if (external) {
                       return (
                         <div key={href}>
-                          {withTooltip(
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={() => setOpen(false)}
-                              aria-label={label}
-                              className={cn(itemClass(mini, desktop), 'text-sky-300 hover:bg-white/10')}
-                            >
-                              <Icon size={18} />
-                              {!mini && label}
-                            </a>,
-                            label,
-                            mini,
-                          )}
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => setOpen(false)}
+                            aria-label={label}
+                            className={cn(itemClass(mini, desktop), 'text-sky-300 hover:bg-white/10')}
+                          >
+                            <Icon size={18} />
+                            {!mini && label}
+                          </a>
                         </div>
                       );
                     }
                     const active = activeItem?.href === href;
                     return (
                       <div key={href}>
-                        {withTooltip(
-                          <Link
-                            href={href}
-                            onClick={() => setOpen(false)}
-                            aria-label={label}
-                            aria-current={active ? 'page' : undefined}
-                            className={cn(
-                              itemClass(mini, desktop),
-                              active ? 'sidebar-active font-semibold text-sidebar' : idleClass,
-                            )}
-                          >
-                            <Icon size={18} />
-                            {!mini && label}
-                          </Link>,
-                          label,
-                          mini,
-                        )}
+                        <Link
+                          href={href}
+                          onClick={() => setOpen(false)}
+                          aria-label={label}
+                          aria-current={active ? 'page' : undefined}
+                          className={cn(
+                            itemClass(mini, desktop),
+                            active ? 'sidebar-active font-semibold text-sidebar' : idleClass,
+                          )}
+                        >
+                          <Icon size={18} />
+                          {!mini && label}
+                        </Link>
                       </div>
                     );
                   })}
@@ -278,23 +257,19 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
     const mini = desktop && sidebarCollapsed && !peeking;
     return (
       <div className={cn('flex flex-col gap-2 border-t border-white/10 pt-2', !desktop && 'p-3')}>
-        {withTooltip(
-          <Link
-            href="/settings"
-            onClick={() => setOpen(false)}
-            aria-label="설정"
-            aria-current={settingsActive ? 'page' : undefined}
-            className={cn(
-              itemClass(mini, desktop),
-              settingsActive ? 'bg-white font-semibold text-sidebar' : idleClass,
-            )}
-          >
-            <Settings size={18} />
-            {!mini && '설정'}
-          </Link>,
-          '설정',
-          mini,
-        )}
+        <Link
+          href="/settings"
+          onClick={() => setOpen(false)}
+          aria-label="설정"
+          aria-current={settingsActive ? 'page' : undefined}
+          className={cn(
+            itemClass(mini, desktop),
+            settingsActive ? 'bg-white font-semibold text-sidebar' : idleClass,
+          )}
+        >
+          <Settings size={18} />
+          {!mini && '설정'}
+        </Link>
         {!mini && (
           <div className={cn('flex items-center gap-2.5 rounded-2xl bg-white/10 p-2', desktop && 'mr-2.5')}>
             <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-sky-400 text-sm font-bold text-sidebar">
@@ -322,21 +297,14 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
           </div>
         )}
         {mini && (
-          <Tooltip delayDuration={600}>
-            <TooltipTrigger asChild>
-              <button
-                onClick={handleSignOut}
-                disabled={isPending}
-                aria-label="로그아웃"
-                className="my-1.5 grid h-10 w-10 place-items-center rounded-full bg-sky-400 text-sm font-bold text-sidebar transition-opacity hover:opacity-90"
-              >
-                {userName.charAt(0)}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {userName} · {positionLabel} / {departmentLabel} · 클릭하여 로그아웃
-            </TooltipContent>
-          </Tooltip>
+          <button
+            onClick={handleSignOut}
+            disabled={isPending}
+            aria-label="로그아웃"
+            className="my-1.5 grid h-10 w-10 place-items-center rounded-full bg-sky-400 text-sm font-bold text-sidebar transition-opacity hover:opacity-90"
+          >
+            {userName.charAt(0)}
+          </button>
         )}
       </div>
     );
@@ -402,6 +370,8 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
         <aside
           onPointerEnter={(e) => { if (e.pointerType === 'mouse' && sidebarCollapsed) schedulePeek(true); }}
           onPointerLeave={(e) => { if (e.pointerType === 'mouse' && sidebarCollapsed) schedulePeek(false); }}
+          onFocus={(e) => { if (sidebarCollapsed && e.target.matches(':focus-visible')) schedulePeek(true); }}
+          onBlur={(e) => { if (sidebarCollapsed && !e.currentTarget.contains(e.relatedTarget)) schedulePeek(false); }}
           className={cn(
             'sidebar-surface absolute inset-y-0 left-0 overflow-hidden rounded-[28px] transition-[width,box-shadow] duration-300 ease-out',
             mini ? 'w-16' : 'w-64',
@@ -413,18 +383,13 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
             <div className={cn('flex min-w-0 flex-1 flex-col py-3', mini ? 'px-3' : 'pl-2.5')}>
               <div className={cn('flex items-center gap-2.5 pb-3', !mini && 'pl-0.5')}>
                 {sidebarCollapsed ? (
-                  <Tooltip delayDuration={600}>
-                    <TooltipTrigger asChild>
-                      <button
-                        onClick={() => setPinned(true)}
-                        aria-label="사이드바 펼쳐두기"
-                        className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-white/25 bg-white/15 text-white transition-colors hover:bg-white/25"
-                      >
-                        <PanelLeftOpen size={18} />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" sideOffset={8}>사이드바 펼쳐두기</TooltipContent>
-                  </Tooltip>
+                  <button
+                    onClick={() => setPinned(true)}
+                    aria-label="사이드바 펼쳐두기"
+                    className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-white/25 bg-white/15 text-white transition-colors hover:bg-white/25"
+                  >
+                    <PanelLeftOpen size={18} />
+                  </button>
                 ) : (
                   <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border border-white/25 bg-white/15 text-white">
                     <Blocks className="h-[18px] w-[18px]" />
@@ -434,19 +399,15 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
               </div>
               {sidebarCollapsed && (
                 <div className={cn('flex flex-col gap-0.5 pb-1', !mini && 'pr-2')}>
-                  {withTooltip(
-                    <button
-                      onClick={() => openGlobalSearch(true)}
-                      aria-label="검색"
-                      className={cn(itemClass(mini, true), idleClass, 'rounded-full')}
-                    >
-                      <Search size={18} />
-                      {!mini && '검색'}
-                    </button>,
-                    '검색 (⌘K)',
-                    mini,
-                  )}
-                  {chatEnabled && withTooltip(
+                  <button
+                    onClick={() => openGlobalSearch(true)}
+                    aria-label="검색"
+                    className={cn(itemClass(mini, true), idleClass, 'rounded-full')}
+                  >
+                    <Search size={18} />
+                    {!mini && '검색'}
+                  </button>
+                  {chatEnabled && (
                     <button
                       onClick={toggleChat}
                       aria-label={chatLabel}
@@ -456,9 +417,7 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
                       <MessageCircle size={18} />
                       {!mini && <span className="flex-1">채팅</span>}
                       {chatBadge && <span className={cn(mini && 'absolute -top-1 -right-1')}>{chatBadge}</span>}
-                    </button>,
-                    chatLabel,
-                    mini,
+                    </button>
                   )}
                 </div>
               )}

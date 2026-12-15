@@ -49,6 +49,8 @@ function SelectRowCell<TData>({ row }: CellContext<TData, unknown>) {
   return (
     <Checkbox
       aria-label={`${row.index + 1}번째 줄 선택`}
+      // 줄을 누르면 상세로 가는 표에서, 체크만 하려다 화면이 넘어가지 않게 한다
+      onClick={(e) => e.stopPropagation()}
       checked={row.getIsSelected()}
       onCheckedChange={(v) => row.toggleSelected(!!v)}
     />

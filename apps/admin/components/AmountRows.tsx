@@ -10,9 +10,9 @@ interface AmountRow {
 export default function AmountRows({ rows, className }: { rows: readonly AmountRow[]; className?: string }) {
   return (
     <dl className={cn('space-y-1.5 text-sm', className)}>
-      {rows.map((row) => (
+      {rows.map((row, i) => (
         <div
-          key={row.label}
+          key={`${i}-${row.label}`}
           className={cn('flex items-baseline justify-between gap-4', row.tone === 'total' && 'mt-2.5 border-t border-gray-100 pt-2.5 font-semibold text-gray-900')}
         >
           <dt className={cn(row.tone !== 'total' && 'text-gray-500')}>{row.label}</dt>

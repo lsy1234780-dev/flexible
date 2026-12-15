@@ -1,12 +1,10 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
-import { Plus, Trash2, Search } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +15,7 @@ import {
 import { createLot, deleteLot, getLots } from '@/actions/lots';
 import dayjs from 'dayjs';
 import { confirmDialog } from '@/lib/confirmDialog';
+import SearchInput from '@/components/SearchInput';
 
 interface Lot {
   id: string;
@@ -42,6 +41,8 @@ interface Props {
   products: Product[];
 }
 
+const formatDay = (value: string | null) => (value ? dayjs(value).format('YYYY.MM.DD') : '-');
+
 export default function LotsClient({ initialLots, products }: Props) {
   const [lots, setLots] = useState<Lot[]>(initialLots);
   const [isPending, startTransition] = useTransition();
@@ -60,75 +61,68 @@ export default function LotsClient({ initialLots, products }: Props) {
     memo: '',
   });
 
-  const columns = useMemo<ColumnDef<Lot, unknown>[]>(() => [
+  function renderDelete(lot: Lot) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-11 w-11 shrink-0 text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8"
+        aria-label={`${lot.lot_number} 삭제`}
+        onClick={() => handleDelete(lot.id, lot.lot_number)}
+        disabled={isPending}
+      >
+        <Trash2 size={16} />
+      </Button>
+    );
+  }
+
+  const columns: ColumnDef<Lot, unknown>[] = [
     {
       accessorKey: 'lot_number',
       header: 'LOT 번호',
-      cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono">
-          {row.original.lot_number}
-        </Badge>
-      ),
+      cell: ({ row }) => <span className="font-medium text-gray-900 tabular-nums">{row.original.lot_number}</span>,
     },
     {
       id: 'product',
+      accessorFn: (lot) => lot.products?.name ?? '',
       header: '제품',
       cell: ({ row }) => (
         <div>
-          <div>{row.original.products?.name ?? '-'}</div>
-          <div className="text-xs text-muted-foreground">{row.original.products?.barcode}</div>
+          <p className="text-gray-900">{row.original.products?.name ?? '-'}</p>
+          <p className="mt-0.5 text-[13px] text-gray-500 tabular-nums">{row.original.products?.barcode}</p>
         </div>
       ),
     },
     {
       accessorKey: 'manufactured_at',
       header: '제조일',
-      cell: ({ row }) => dayjs(row.original.manufactured_at).format('YYYY-MM-DD'),
+      cell: ({ row }) => <span className="text-gray-600 tabular-nums">{formatDay(row.original.manufactured_at)}</span>,
     },
     {
       accessorKey: 'received_at',
       header: '입고일',
-      cell: ({ row }) =>
-        row.original.received_at ? dayjs(row.original.received_at).format('YYYY-MM-DD') : '-',
+      cell: ({ row }) => <span className="text-gray-600 tabular-nums">{formatDay(row.original.received_at)}</span>,
     },
     {
       accessorKey: 'quantity',
-      header: '수량',
-      meta: { className: 'text-right font-mono' },
-      cell: ({ row }) => (
-        <div className="text-right font-mono">{row.original.quantity}</div>
-      ),
+      header: () => <span className="block w-full text-right">수량</span>,
+      cell: ({ row }) => <div className="text-right font-medium text-gray-900 tabular-nums">{row.original.quantity.toLocaleString()}개</div>,
     },
     {
       accessorKey: 'memo',
       header: '메모',
       cell: ({ row }) => (
-        <div className="max-w-[200px] truncate text-muted-foreground">
-          {row.original.memo ?? '-'}
-        </div>
+        <span className="block max-w-56 truncate text-gray-600" title={row.original.memo ?? undefined}>{row.original.memo ?? '-'}</span>
       ),
     },
     {
       id: 'actions',
-      header: () => <div className="text-right">작업</div>,
+      header: () => <span className="sr-only">삭제</span>,
+      size: 56,
       enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDelete(row.original.id, row.original.lot_number);
-            }}
-            disabled={isPending}
-          >
-            <Trash2 className="h-4 w-4 text-destructive" />
-          </Button>
-        </div>
-      ),
+      cell: ({ row }) => <div className="text-right">{renderDelete(row.original)}</div>,
     },
-  ], [isPending]);
+  ];
 
   const filteredLots = lots.filter((lot) => {
     const product = lot.products;
@@ -198,54 +192,54 @@ export default function LotsClient({ initialLots, products }: Props) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">LOT 관리</h1>
-        <Button size="sm" onClick={() => setShowCreate(true)}>
-          <Plus size={16} className="mr-1" />
-          LOT 생성
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">LOT 관리</h1>
+          <p className="mt-1 text-[13px] break-keep text-gray-500">같은 날 만들어진 제품을 한 묶음으로 추적합니다.</p>
+        </div>
+        <Button className="h-11 sm:h-9" onClick={() => setShowCreate(true)}>
+          <Plus size={16} /> LOT 생성
         </Button>
       </div>
 
-      {/* 필터 */}
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="LOT·제품·바코드 검색"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-9 pl-10"
-          />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="LOT 번호, 제품명, 바코드 검색" className="sm:flex-1" />
+        <div className="flex items-center gap-4">
+          <Select value={filterProductId} onValueChange={setFilterProductId}>
+            <SelectTrigger aria-label="제품으로 거르기" className="!h-11 min-w-0 flex-1 bg-white sm:!h-9 sm:w-56 sm:flex-none"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">전체 제품</SelectItem>
+              {products.map((p) => (
+                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="shrink-0 text-[13px] text-gray-500 tabular-nums">{filteredLots.length}건</span>
         </div>
-        <Select value={filterProductId} onValueChange={setFilterProductId}>
-          <SelectTrigger className="w-28 sm:w-40 h-9 shrink-0">
-            <SelectValue placeholder="전체 제품" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">전체 제품</SelectItem>
-            {products.map((p) => (
-              <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
 
-      {/* LOT 목록 */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">LOT 목록 ({filteredLots.length}건)</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <DataTable
-              columns={columns}
-              data={filteredLots}
-              emptyMessage="LOT 데이터가 없습니다"
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+        <DataTable
+          columns={columns}
+          data={filteredLots}
+          emptyMessage={searchQuery || filterProductId !== 'all' ? '조건에 맞는 LOT이 없습니다' : '등록된 LOT이 없습니다'}
+          renderCard={(lot) => (
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium text-gray-900 tabular-nums">{lot.lot_number}</span>
+                  <span className="shrink-0 text-sm font-medium text-gray-900 tabular-nums">{lot.quantity.toLocaleString()}개</span>
+                </span>
+                <span className="mt-0.5 block truncate text-sm text-gray-700">{lot.products?.name ?? '-'}</span>
+                <span className="mt-0.5 block text-[13px] text-gray-500 tabular-nums">제조 {formatDay(lot.manufactured_at)}, 입고 {formatDay(lot.received_at)}</span>
+                {lot.memo && <span className="mt-0.5 block truncate text-[13px] text-gray-500">{lot.memo}</span>}
+              </span>
+              {renderDelete(lot)}
+            </div>
+          )}
+        />
+      </div>
 
       {/* LOT 생성 다이얼로그 */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
@@ -254,11 +248,11 @@ export default function LotsClient({ initialLots, products }: Props) {
             <DialogTitle>LOT 생성</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div>
-              <Label>제품</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="lot-product">제품</Label>
               <Select value={newLot.product_id} onValueChange={(v) => setNewLot({ ...newLot, product_id: v })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="제품 선택..." />
+                <SelectTrigger id="lot-product" className="!h-11 w-full sm:!h-9">
+                  <SelectValue placeholder="제품 선택" />
                 </SelectTrigger>
                 <SelectContent>
                   {products.map((p) => (
@@ -270,49 +264,55 @@ export default function LotsClient({ initialLots, products }: Props) {
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>제조일</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="lot-made">제조일</Label>
                 <Input
+                  id="lot-made"
+                  className="h-11 sm:h-9"
                   type="date"
                   value={newLot.manufactured_at}
                   onChange={(e) => setNewLot({ ...newLot, manufactured_at: e.target.value })}
                 />
               </div>
-              <div>
-                <Label>입고일</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="lot-received">입고일</Label>
                 <Input
+                  id="lot-received"
+                  className="h-11 sm:h-9"
                   type="date"
                   value={newLot.received_at}
                   onChange={(e) => setNewLot({ ...newLot, received_at: e.target.value })}
                 />
               </div>
             </div>
-            <div>
-              <Label>수량</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="lot-quantity">수량</Label>
               <Input
+                id="lot-quantity"
+                className="h-11 sm:h-9"
                 type="number"
                 min={1}
                 value={newLot.quantity || ''}
                 onChange={(e) => setNewLot({ ...newLot, quantity: parseInt(e.target.value) || 0 })}
               />
             </div>
-            <div>
-              <Label>메모 (선택)</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="lot-memo">메모 <span className="font-normal text-gray-500">선택</span></Label>
               <Input
+                id="lot-memo"
+                className="h-11 sm:h-9"
                 value={newLot.memo}
                 onChange={(e) => setNewLot({ ...newLot, memo: e.target.value })}
-                placeholder="LOT 관련 메모..."
+                placeholder="남길 내용"
               />
             </div>
-            <div className="text-sm text-muted-foreground">
-              LOT 번호: <span className="font-mono font-bold">
-                {newLot.manufactured_at ? `LOT-${dayjs(newLot.manufactured_at).format('YYMMDD')}` : '-'}
-              </span>
-            </div>
+            <p className="rounded-xl bg-[#f5f7fb] px-4 py-3 text-sm text-gray-600">
+              제조일에 따라 <strong className="font-semibold text-gray-900 tabular-nums">{newLot.manufactured_at ? `LOT-${dayjs(newLot.manufactured_at).format('YYMMDD')}` : 'LOT 번호'}</strong>로 만들어집니다
+            </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowCreate(false)}>취소</Button>
-            <Button onClick={handleCreate} disabled={isPending}>
+            <Button variant="outline" className="h-11 sm:h-9" onClick={() => setShowCreate(false)}>취소</Button>
+            <Button className="h-11 sm:h-9" onClick={handleCreate} disabled={isPending}>
               {isPending ? '생성 중...' : '생성'}
             </Button>
           </DialogFooter>

@@ -3,6 +3,7 @@ import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './globals.css';
 import { Toaster } from '@/components/ui/sonner';
 import SwRegister from '@/components/SwRegister';
+import ConfirmHost from '@/components/ConfirmHost';
 
 export const metadata: Metadata = {
   title: 'ERP 어드민',
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans" suppressHydrationWarning>
         {children}
         <Toaster richColors />
+        <ConfirmHost />
         <SwRegister />
       </body>
     </html>

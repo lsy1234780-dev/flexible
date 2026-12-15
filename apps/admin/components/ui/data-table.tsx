@@ -119,7 +119,7 @@ export function DataTable<TData extends { id: string }>({
       <TableBody>
         {table.getRowModel().rows.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={columns.length} className="py-8 text-center text-gray-400 text-sm">
+            <TableCell colSpan={columns.length} className="py-12 text-center text-sm text-gray-500">
               {emptyMessage}
             </TableCell>
           </TableRow>

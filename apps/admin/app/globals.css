@@ -5,9 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-canvas: var(--canvas);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: 'Pretendard Variable', Pretendard, 'Malgun Gothic', system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -48,32 +49,33 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
+  --canvas: #f3f5f8;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: #131a26;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: #131a26;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --popover-foreground: #131a26;
+  --primary: #131a26;
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --secondary: #eef1f6;
+  --secondary-foreground: #131a26;
+  --muted: #eef1f6;
+  --muted-foreground: #5d6878;
+  --accent: #eef1f6;
+  --accent-foreground: #131a26;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --border: #e2e6ed;
+  --input: #e2e6ed;
+  --ring: #2563eb;
+  --chart-1: #2563eb;
+  --chart-2: #152a57;
+  --chart-3: #38bdf8;
+  --chart-4: #8ab4ff;
+  --chart-5: #b4cdfb;
+  --sidebar: #0f1f42;
+  --sidebar-foreground: #ffffff;
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
@@ -143,6 +145,61 @@
   select:disabled {
     cursor: not-allowed;
   }
+}
+
+/* ─── 사이드바 ─── */
+.sidebar-surface {
+  background:
+    radial-gradient(130% 50% at 0 0, #2c59b8 0, transparent 70%),
+    radial-gradient(100% 40% at 0 100%, #14506e 0, transparent 70%),
+    var(--sidebar);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 활성 메뉴를 따라다니며 오른쪽 흰 레일과 이어지는 탭 */
+.sidebar-tab {
+  position: absolute;
+  inset: 0 0 auto 0;
+  opacity: 0;
+  background: #fff;
+  border-radius: 9999px 0 0 9999px;
+  pointer-events: none;
+}
+.sidebar-nav[data-tab] .sidebar-tab {
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sidebar-tab::before,
+.sidebar-tab::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 14px;
+  height: 14px;
+}
+.sidebar-tab::before {
+  top: -14px;
+  background: radial-gradient(circle at 0 0, transparent 13.5px, #fff 14px);
+}
+.sidebar-tab::after {
+  bottom: -14px;
+  background: radial-gradient(circle at 0 100%, transparent 13.5px, #fff 14px);
+}
+.sidebar-tab-mini {
+  border-radius: 9999px;
+}
+.sidebar-tab-mini::before,
+.sidebar-tab-mini::after {
+  display: none;
+}
+/* 탭 위치가 계산되기 전(첫 화면)과 모바일 드로어에서는 메뉴 자체가 흰 배경을 가진다 */
+.sidebar-nav:not([data-tab]) .sidebar-active {
+  background: #fff;
 }
 
 /* 장식용 반짝이 파티클 (랜딩페이지와 동일 톤) */

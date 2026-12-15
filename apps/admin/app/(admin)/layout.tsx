@@ -35,7 +35,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <TooltipProvider>
-      <div className="flex h-screen bg-gray-50">
+      <div className="flex h-screen bg-canvas">
         <Sidebar
           role={roleWithExtras}
           menuRules={menuRules}

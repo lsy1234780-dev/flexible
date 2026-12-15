@@ -381,7 +381,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
   const threadReplies = threadParent ? messages.filter((m) => m.reply_to === threadParent) : [];
 
   return (
-    <div className="relative -m-4 flex h-[calc(100dvh-3.5rem)] bg-white md:m-0 md:h-[calc(100vh-3rem)] md:rounded-2xl md:shadow-sm">
+    <div className="relative -m-4 -mb-20 flex h-[calc(100dvh-3.5rem)] bg-white md:m-0 md:-mb-14 md:h-[calc(100vh-3rem)] md:rounded-2xl md:shadow-sm">
       {/* 사이드바 */}
       <aside className={cn('w-full flex-shrink-0 flex-col bg-[#f7f9fc] md:flex md:w-64 md:rounded-l-2xl md:border-r', mobileListOpen ? 'flex' : 'hidden')}>
         {/* 상단: 멘션 알림 */}

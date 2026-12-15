@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Download, Printer, Pencil, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { updateUnitBarcode } from '@/actions/products';
 import ModalBase from './ModalBase';
 
@@ -143,11 +144,11 @@ export default function UnitBarcodeModal({
       title={modalTitle}
       footer={
         <>
-          <Button className="flex-1" variant="outline" size="sm" onClick={handleDownload} disabled={!hasBarcode}>
+          <Button className="h-11 flex-1 sm:h-9" variant="outline" onClick={handleDownload} disabled={!hasBarcode}>
             <Download size={14} />
             SVG 저장
           </Button>
-          <Button className="flex-1" size="sm" onClick={handlePrint} disabled={!hasBarcode}>
+          <Button className="h-11 flex-1 sm:h-9" onClick={handlePrint} disabled={!hasBarcode}>
             <Printer size={14} />
             프린트
           </Button>
@@ -159,40 +160,43 @@ export default function UnitBarcodeModal({
           <svg ref={svgRef} />
         ) : (
           <div className="flex justify-center items-center min-h-[100px]">
-            <span className="text-sm text-gray-300">{label} 없음</span>
+            <span className="text-sm text-gray-500">{label} 없음</span>
           </div>
         )}
 
         {editing ? (
           <div className="flex items-center gap-2 w-full">
-            <span className="text-sm text-muted-foreground shrink-0">{label}:</span>
-            <input
+            <span className="shrink-0 text-sm text-gray-600">{label}</span>
+            <Input
               ref={inputRef}
               type="text"
+              aria-label={label}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmEdit(); }}
               placeholder={placeholder}
-              className="flex-1 border rounded-lg px-2.5 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-gray-900"
+              className="h-11 flex-1 sm:h-9"
             />
             <button
               type="button"
               onClick={handleConfirmEdit}
               disabled={isPending}
-              className="shrink-0 p-1.5 rounded-lg hover:bg-gray-100 text-green-600 disabled:opacity-50"
+              aria-label="저장"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 sm:h-9 sm:w-9"
             >
               <Check size={16} />
             </button>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground flex items-center gap-1">
-            {label}: {displayBarcode || <span className="text-gray-300 italic">미입력</span>}
+          <p className="flex items-center gap-1 text-sm text-gray-600">
+            {label} {displayBarcode ? <span className="font-medium text-gray-900">{displayBarcode}</span> : '없음'}
             <button
               type="button"
               onClick={startEditing}
-              className="p-1 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+              aria-label={`${label} 고치기`}
+              className="grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 sm:h-8 sm:w-8"
             >
-              <Pencil size={12} />
+              <Pencil size={14} />
             </button>
           </p>
         )}

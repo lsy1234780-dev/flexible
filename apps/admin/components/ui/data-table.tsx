@@ -2,6 +2,8 @@
 
 import {
   type ColumnDef,
+  type CellContext,
+  type HeaderContext,
   type SortingState,
   type RowSelectionState,
   type ColumnFiltersState,
@@ -32,24 +34,29 @@ interface DataTableProps<TData extends { id: string }> {
 }
 
 /** 체크박스 선택 컬럼 헬퍼 */
+// 표는 cell 함수가 바뀌면 칸을 새로 만든다. 밖에 고정해 둬야 체크해도 키보드 위치가 풀리지 않는다
+function SelectAllCell<TData>({ table }: HeaderContext<TData, unknown>) {
+  return (
+    <Checkbox
+      aria-label="이 쪽 모두 선택"
+      checked={table.getIsAllPageRowsSelected()}
+      onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
+    />
+  );
+}
+
+function SelectRowCell<TData>({ row }: CellContext<TData, unknown>) {
+  return (
+    <Checkbox
+      aria-label={`${row.index + 1}번째 줄 선택`}
+      checked={row.getIsSelected()}
+      onCheckedChange={(v) => row.toggleSelected(!!v)}
+    />
+  );
+}
+
 export function selectColumn<TData extends { id: string }>(): ColumnDef<TData, unknown> {
-  return {
-    id: 'select',
-    size: 40,
-    enableSorting: false,
-    header: ({ table }) => (
-      <Checkbox
-        checked={table.getIsAllPageRowsSelected()}
-        onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
-      />
-    ),
-    cell: ({ row }) => (
-      <Checkbox
-        checked={row.getIsSelected()}
-        onCheckedChange={(v) => row.toggleSelected(!!v)}
-      />
-    ),
-  };
+  return { id: 'select', size: 40, enableSorting: false, header: SelectAllCell, cell: SelectRowCell };
 }
 
 export function DataTable<TData extends { id: string }>({
@@ -104,12 +111,13 @@ export function DataTable<TData extends { id: string }>({
                   onClick={sortable ? header.column.getToggleSortingHandler() : undefined}
                 >
                   {header.isPlaceholder ? null : (
+                    // 화살표는 칸 사이 여백에 걸쳐서, 오른쪽 정렬한 제목이 숫자와 줄이 맞게 한다
                     <div className="flex items-center gap-1">
                       {flexRender(header.column.columnDef.header, header.getContext())}
                       {sortable && (
-                        sorted === 'asc' ? <ArrowUp size={14} className="text-gray-600" />
-                        : sorted === 'desc' ? <ArrowDown size={14} className="text-gray-600" />
-                        : <ArrowUpDown size={14} className="text-gray-400 opacity-0 transition-opacity group-hover/head:opacity-100" />
+                        sorted === 'asc' ? <ArrowUp size={14} className="-mr-[18px] shrink-0 text-gray-600" />
+                        : sorted === 'desc' ? <ArrowDown size={14} className="-mr-[18px] shrink-0 text-gray-600" />
+                        : <ArrowUpDown size={14} className="-mr-[18px] shrink-0 text-gray-400 opacity-0 transition-opacity group-hover/head:opacity-100" />
                       )}
                     </div>
                   )}

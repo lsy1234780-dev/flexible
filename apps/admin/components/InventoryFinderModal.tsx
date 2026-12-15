@@ -2,36 +2,30 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, MapPin, Package, Loader2 } from 'lucide-react';
+import { Search, MapPin } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { searchInventoryLocation } from '@/actions/warehouses';
+import { SERIAL_STATUS_LABEL, SERIAL_STATUS_VARIANT } from '@/lib/serialStatus';
+import type { SerialStatus } from '@/types/database';
 
 interface SearchResult {
   id: string;
   serial_number: number | null;
   unit_barcode: string | null;
   manufacturer_serial: string | null;
-  status: string;
+  status: SerialStatus;
   products: { id: string; name: string; barcode: string } | null;
   warehouses: { id: string; name: string; code: string } | null;
   warehouse_locations: { id: string; name: string; code: string; full_path: string } | null;
 }
-
-const statusLabels: Record<string, { label: string; variant: 'outline' | 'default' | 'secondary' | 'destructive' }> = {
-  in_stock: { label: '재고', variant: 'default' },
-  receiving: { label: '입고중', variant: 'outline' },
-  reserved: { label: '예약', variant: 'secondary' },
-  shipped: { label: '출고', variant: 'secondary' },
-  sold: { label: '판매', variant: 'secondary' },
-  disposed: { label: '폐기', variant: 'destructive' },
-};
 
 interface Props {
   open: boolean;
@@ -72,10 +66,7 @@ export default function InventoryFinderModal({ open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-lg max-h-[80vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <MapPin size={18} />
-            재고 위치 찾기
-          </DialogTitle>
+          <DialogTitle>재고 위치 찾기</DialogTitle>
         </DialogHeader>
 
         {/* 검색 입력 */}
@@ -87,94 +78,65 @@ export default function InventoryFinderModal({ open, onOpenChange }: Props) {
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="시리얼, 개별 바코드 입력"
-              className="pl-9"
+              className="h-11 pl-9 sm:h-9"
+              aria-label="시리얼 또는 개별 바코드"
               autoFocus
             />
           </div>
-          <button
-            onClick={handleSearch}
-            disabled={isPending || !query.trim()}
-            className="px-3 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 shrink-0"
-          >
-            {isPending ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
-            검색
-          </button>
+          <Button className="h-11 shrink-0 sm:h-9" onClick={handleSearch} disabled={isPending || !query.trim()}>
+            {isPending ? '찾는 중...' : '찾기'}
+          </Button>
         </div>
 
         {/* 결과 */}
         <div className="flex-1 overflow-y-auto min-h-0">
           {!searched && (
-            <div className="text-center text-sm text-gray-400 py-8">
-              시리얼번호, 바코드 등으로 재고 위치를 검색하세요
+            <div className="py-8 text-center text-sm text-gray-500">
+              시리얼이나 바코드를 넣으면 어느 창고에 있는지 알려줍니다
             </div>
           )}
 
           {searched && results.length === 0 && (
-            <div className="text-center text-sm text-gray-400 py-8">
+            <div className="py-8 text-center text-sm text-gray-500">
               검색 결과가 없습니다
             </div>
           )}
 
           {results.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs text-gray-500">{results.length}건 검색됨</p>
-              {results.map((item) => {
-                const st = statusLabels[item.status] ?? statusLabels.in_stock;
-                const barcodeDisplay = item.unit_barcode || item.products?.barcode || null;
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => {
-                      if (item.products?.id) {
+            <>
+              <p className="pb-2 text-[13px] text-gray-500">{results.length}건 찾음</p>
+              <ul className="-mx-2 divide-y divide-gray-100">
+                {results.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!item.products?.id) return;
                         handleClose();
                         router.push(`/products/${item.products.id}`);
-                      }
-                    }}
-                    className="border rounded-lg p-3 space-y-2 bg-white cursor-pointer hover:shadow-md hover:border-gray-300 transition-shadow"
-                  >
-                    {/* 제품 정보 */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Package size={14} className="text-gray-400 shrink-0" />
-                        <span className="font-medium text-sm truncate">
-                          {item.products?.name ?? '-'}
+                      }}
+                      className="w-full rounded-lg px-2 py-3 text-left hover:bg-[#f5f7fb]"
+                    >
+                      <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+                        <MapPin size={15} className="shrink-0 text-blue-700" />
+                        <span className="min-w-0 truncate">
+                          {item.warehouses
+                            ? [item.warehouses.name, item.warehouse_locations?.full_path || item.warehouse_locations?.name].filter(Boolean).join(' > ')
+                            : '위치가 정해지지 않았습니다'}
                         </span>
-                      </div>
-                      <Badge variant={st.variant} className="shrink-0 text-xs">
-                        {st.label}
-                      </Badge>
-                    </div>
-
-                    {/* 식별 정보 */}
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                      {item.manufacturer_serial && (
-                        <span>S/N: <span className="font-mono text-gray-700">{item.manufacturer_serial}</span></span>
-                      )}
-                      {barcodeDisplay && (
-                        <span>바코드: <span className="font-mono text-gray-700">{barcodeDisplay}</span></span>
-                      )}
-                    </div>
-
-                    {/* 위치 정보 */}
-                    <div className="flex items-center gap-2 bg-blue-50 rounded-md px-2.5 py-1.5">
-                      <MapPin size={14} className="text-blue-600 shrink-0" />
-                      {item.warehouses ? (
-                        <span className="text-sm text-blue-900">
-                          <span className="font-medium">{item.warehouses.name}</span>
-                          {item.warehouse_locations && (
-                            <span className="text-blue-600 ml-1">
-                              &gt; {item.warehouse_locations.full_path || item.warehouse_locations.name}
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="text-sm text-gray-400">미배정</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                      </span>
+                      <span className="mt-1 flex items-center gap-2 text-sm text-gray-700">
+                        <span className="min-w-0 truncate">{item.products?.name ?? '-'}</span>
+                        <Badge variant={SERIAL_STATUS_VARIANT[item.status]}>{SERIAL_STATUS_LABEL[item.status]}</Badge>
+                      </span>
+                      <span className="mt-0.5 block truncate text-[13px] text-gray-500">
+                        {[item.manufacturer_serial && `시리얼 ${item.manufacturer_serial}`, `바코드 ${item.unit_barcode || item.products?.barcode || '없음'}`].filter(Boolean).join(', ')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
       </DialogContent>

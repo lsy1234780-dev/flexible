@@ -75,12 +75,12 @@ export default function WarehouseLocationPicker({
     onLocationChange(value === '__none__' ? null : value);
   };
 
-  const triggerClass = compact ? 'h-8 text-sm' : '';
+  const triggerClass = compact ? '!h-11 w-full bg-white sm:!h-9' : '!h-11 w-full sm:!h-9';
 
   return (
-    <div className={horizontal ? 'flex items-end gap-3' : 'space-y-3'}>
-      <div className={horizontal ? 'flex-1' : ''}>
-        {showLabel && <Label className="text-xs text-muted-foreground">창고</Label>}
+    <div className={horizontal ? 'flex flex-col gap-3 sm:flex-row sm:items-end' : 'space-y-3'}>
+      <div className={horizontal ? 'min-w-0 space-y-1.5 sm:flex-1' : 'space-y-1.5'}>
+        {showLabel && <Label>창고</Label>}
         <Select value={warehouseId ?? '__none__'} onValueChange={handleWarehouseChange}>
           <SelectTrigger className={triggerClass}>
             <SelectValue placeholder="창고 선택 (선택사항)" />
@@ -89,8 +89,8 @@ export default function WarehouseLocationPicker({
             <SelectItem value="__none__">미지정</SelectItem>
             {warehouses.map((wh) => (
               <SelectItem key={wh.id} value={wh.id}>
-                <span className="font-mono text-xs mr-1.5">{wh.code}</span>
                 {wh.name}
+                <span className="text-[13px] text-gray-500">{wh.code}</span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -98,19 +98,19 @@ export default function WarehouseLocationPicker({
       </div>
 
       {warehouseId && locations.length > 0 && (
-        <div className={horizontal ? 'flex-1' : ''}>
-          {showLabel && <Label className="text-xs text-muted-foreground">로케이션</Label>}
+        <div className={horizontal ? 'min-w-0 space-y-1.5 sm:flex-1' : 'space-y-1.5'}>
+          {showLabel && <Label>위치</Label>}
           <Select value={locationId ?? '__none__'} onValueChange={handleLocationChange}>
             <SelectTrigger className={triggerClass}>
-              <SelectValue placeholder="로케이션 선택 (선택사항)" />
+              <SelectValue placeholder="위치 선택 (선택사항)" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="__none__">창고 전체 (미지정)</SelectItem>
               {locations.map((loc) => (
                 <SelectItem key={loc.id} value={loc.id}>
                   <span className="text-muted-foreground">{TYPE_PREFIX[loc.type] ?? ''}</span>
-                  <span className="font-mono text-xs mr-1.5">{loc.code}</span>
                   {loc.name}
+                  <span className="text-[13px] text-gray-500">{loc.code}</span>
                 </SelectItem>
               ))}
             </SelectContent>

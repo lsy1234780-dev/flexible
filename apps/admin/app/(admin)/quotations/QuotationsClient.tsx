@@ -4,10 +4,9 @@ import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { Plus, Download, Trash2, Search } from 'lucide-react';
+import { Plus, Download, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { type ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/ui/data-table';
 import { updateQuotationStatus, deleteQuotation } from '@/actions/quotations';
@@ -15,30 +14,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import dayjs from 'dayjs';
 import type { Quotation } from '@/types/database';
 import { confirmDialog } from '@/lib/confirmDialog';
-import { Segmented } from '@/components/ui/segmented';
-
-const statusLabel: Record<Quotation['status'], string> = {
-  draft: '초안',
-  sent: '발송',
-  confirmed: '확정',
-};
-
-const statusVariant: Record<Quotation['status'], 'secondary' | 'default' | 'outline'> = {
-  draft: 'secondary',
-  sent: 'default',
-  confirmed: 'outline',
-};
+import HeroCounts from '@/components/HeroCounts';
+import HeroPanel from '@/components/HeroPanel';
+import SearchInput from '@/components/SearchInput';
+import { QUOTATION_STATUSES, QUOTATION_STATUS_LABEL, QUOTATION_STATUS_VARIANT, type QuotationStatus } from './quotationStatus';
 
 interface Props { quotations: Quotation[]; }
-
-type QStatusFilter = 'all' | 'draft' | 'sent' | 'confirmed';
 
 export default function QuotationsClient({ quotations }: Props) {
   const router = useRouter();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [qStatusFilter, setQStatusFilter] = useState<QStatusFilter>('all');
+  const [qStatusFilter, setQStatusFilter] = useState<QuotationStatus | null>(null);
 
   const filteredQuotations = useMemo(() => {
     let result = quotations;
@@ -49,7 +37,7 @@ export default function QuotationsClient({ quotations }: Props) {
         (item.companies?.name ?? '').toLowerCase().includes(q),
       );
     }
-    if (qStatusFilter !== 'all') {
+    if (qStatusFilter) {
       result = result.filter((item) => item.status === qStatusFilter);
     }
     return result;
@@ -84,153 +72,133 @@ export default function QuotationsClient({ quotations }: Props) {
     setDeletingId(null);
   }
 
-  const columns = useMemo<ColumnDef<Quotation, unknown>[]>(() => [
+  function renderActions(q: Quotation) {
+    return (
+      <div className="flex justify-end gap-2">
+        <Select
+          value={q.status}
+          onValueChange={(v) => handleStatusChange(q.id, v as QuotationStatus)}
+          disabled={pendingId === q.id}
+        >
+          <SelectTrigger aria-label={`${q.number} 상태 변경`} className="!h-11 w-24 text-[13px] md:!h-8"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {QUOTATION_STATUSES.map((s) => <SelectItem key={s} value={s}>{QUOTATION_STATUS_LABEL[s]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => handleDownload(q.id, q.number)}>
+          <Download size={14} /> PDF
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`${q.number} 삭제`}
+          className="h-11 w-11 text-gray-500 hover:bg-red-50 hover:text-red-700 md:h-8 md:w-8"
+          onClick={() => handleDelete(q.id, q.number)}
+          disabled={deletingId === q.id}
+        >
+          <Trash2 size={15} />
+        </Button>
+      </div>
+    );
+  }
+
+  const columns: ColumnDef<Quotation, unknown>[] = [
+    {
+      id: 'company',
+      header: '거래처',
+      accessorFn: (row) => row.companies?.name ?? '',
+      cell: ({ row }) => (
+        row.original.companies ? (
+          <Link href={`/companies/${row.original.companies.id}`} className="font-medium text-gray-900 hover:text-blue-700 hover:underline">
+            {row.original.companies.name}
+          </Link>
+        ) : '-'
+      ),
+    },
     {
       accessorKey: 'number',
       header: '견적번호',
-      cell: ({ row }) => {
-        const q = row.original;
-        return (
-          <span className={deletingId === q.id ? 'opacity-50' : ''}>
-            <Link href={`/quotations/${q.id}`} className="hover:underline text-blue-600 font-mono font-medium">
-              {q.number}
-            </Link>
-          </span>
-        );
-      },
+      cell: ({ row }) => (
+        <Link href={`/quotations/${row.original.id}`} className="font-medium text-blue-700 hover:underline">{row.original.number}</Link>
+      ),
     },
     {
-      id: 'company',
-      header: '업체명',
-      accessorFn: (row) => row.companies?.name ?? '',
-      cell: ({ row }) => {
-        const q = row.original;
-        return (
-          <span className={deletingId === q.id ? 'opacity-50' : ''}>
-            {q.companies ? (
-              <Link
-                href={`/companies/${q.companies.id}`}
-                className="hover:underline text-gray-900"
-              >
-                {q.companies.name}
-              </Link>
-            ) : '-'}
-          </span>
-        );
-      },
+      accessorKey: 'status',
+      header: '상태',
+      cell: ({ row }) => (
+        <Badge variant={QUOTATION_STATUS_VARIANT[row.original.status]}>{QUOTATION_STATUS_LABEL[row.original.status]}</Badge>
+      ),
+    },
+    {
+      accessorKey: 'issued_at',
+      header: '발행일',
+      cell: ({ row }) => <span className="text-gray-600 tabular-nums">{dayjs(row.original.issued_at).format('YYYY.MM.DD')}</span>,
     },
     {
       id: 'issued_by',
       header: '발행인',
       accessorFn: (row) => row.issued_by ?? '',
-      cell: ({ row }) => {
-        const q = row.original;
-        return (
-          <span className={`text-sm text-gray-500 ${deletingId === q.id ? 'opacity-50' : ''}`}>
-            {q.issued_by ? q.issued_by.split('@')[0] : '-'}
-          </span>
-        );
-      },
-    },
-    {
-      accessorKey: 'issued_at',
-      header: '발행일',
-      cell: ({ row }) => {
-        const q = row.original;
-        return (
-          <span className={`text-sm text-gray-500 ${deletingId === q.id ? 'opacity-50' : ''}`}>
-            {dayjs(q.issued_at).format('YYYY-MM-DD')}
-          </span>
-        );
-      },
-    },
-    {
-      accessorKey: 'status',
-      header: '상태',
-      cell: ({ row }) => {
-        const q = row.original;
-        return (
-          <span className={deletingId === q.id ? 'opacity-50' : ''}>
-            <Badge variant={statusVariant[q.status]}>{statusLabel[q.status]}</Badge>
-          </span>
-        );
-      },
+      cell: ({ row }) => <span className="text-gray-600">{row.original.issued_by ? row.original.issued_by.split('@')[0] : '-'}</span>,
     },
     {
       id: 'actions',
-      header: () => <span className="flex justify-end">관리</span>,
+      header: () => <span className="sr-only">관리</span>,
       enableSorting: false,
-      cell: ({ row }) => {
-        const q = row.original;
-        return (
-          <div className={`flex justify-end gap-2 ${deletingId === q.id ? 'opacity-50' : ''}`}>
-            <Select
-              value={q.status}
-              onValueChange={(v) => handleStatusChange(q.id, v as Quotation['status'])}
-              disabled={pendingId === q.id}
-            >
-              <SelectTrigger className="w-24 h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="draft">초안</SelectItem>
-                <SelectItem value="sent">발송</SelectItem>
-                <SelectItem value="confirmed">확정</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button
-              variant="outline" size="sm" className="h-8"
-              onClick={() => handleDownload(q.id, q.number)}
-            >
-              <Download size={14} /> PDF
-            </Button>
-            <Button
-              variant="ghost" size="sm"
-              className="h-8 text-red-500 hover:text-red-600 hover:bg-red-50"
-              onClick={() => handleDelete(q.id, q.number)}
-              disabled={deletingId === q.id}
-            >
-              <Trash2 size={14} />
-            </Button>
-          </div>
-        );
-      },
+      cell: ({ row }) => renderActions(row.original),
     },
-  ], [pendingId, deletingId]);
+  ];
+
+  const draftCount = quotations.filter((q) => q.status === 'draft').length;
+  const sentCount = quotations.filter((q) => q.status === 'sent').length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">견적서</h1>
-        <Button size="sm" onClick={() => router.push('/quotations/new')}>
+        <Button className="h-11 sm:h-9" onClick={() => router.push('/quotations/new')}>
           <Plus size={16} /> 견적서 작성
         </Button>
       </div>
 
-      {/* 검색 및 필터 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 sm:flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="견적번호 또는 업체명 검색"
-            className="h-9 pl-9"
-          />
-        </div>
-        <Segmented
+      <HeroPanel
+        label="답을 기다리는 견적"
+        headline={`${sentCount}건`}
+        note={draftCount > 0 ? `아직 보내지 않은 초안이 ${draftCount}건 있습니다` : '보내지 않은 초안은 없습니다'}
+      >
+        <HeroCounts
           label="견적서 상태"
           value={qStatusFilter}
-          onChange={setQStatusFilter}
-          options={[['all', '전체'], ['draft', '초안'], ['sent', '발송'], ['confirmed', '확정']]}
+          onSelect={(status) => setQStatusFilter(status === qStatusFilter ? null : status)}
+          items={QUOTATION_STATUSES.map((key) => ({ key, label: QUOTATION_STATUS_LABEL[key], count: quotations.filter((q) => q.status === key).length }))}
         />
+      </HeroPanel>
+
+      <div className="flex items-center gap-2">
+        <SearchInput value={search} onChange={setSearch} placeholder="견적번호 또는 거래처 검색" className="flex-1" />
+        {qStatusFilter && (
+          <Button variant="ghost" className="h-11 shrink-0 text-blue-700 sm:h-9" onClick={() => setQStatusFilter(null)}>전체 보기</Button>
+        )}
       </div>
 
-      <div className="rounded-lg border bg-white overflow-hidden">
+      <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <DataTable
           columns={columns}
           data={filteredQuotations}
-          emptyMessage={search || qStatusFilter !== 'all' ? '조건에 맞는 견적서가 없습니다' : '견적서가 없습니다'}
+          emptyMessage={search || qStatusFilter ? '조건에 맞는 견적서가 없습니다' : '견적서가 없습니다'}
+          renderCard={(q) => (
+            <>
+              <Link href={`/quotations/${q.id}`} className="block">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="truncate font-medium text-gray-900">{q.companies?.name ?? '-'}</span>
+                  <Badge variant={QUOTATION_STATUS_VARIANT[q.status]}>{QUOTATION_STATUS_LABEL[q.status]}</Badge>
+                </span>
+                <span className="mt-1 block text-[13px] text-gray-500">
+                  <span className="font-medium text-blue-700">{q.number}</span>, {dayjs(q.issued_at).format('M월 D일')} {q.issued_by?.split('@')[0]}
+                </span>
+              </Link>
+              <div className="mt-2">{renderActions(q)}</div>
+            </>
+          )}
         />
       </div>
     </div>

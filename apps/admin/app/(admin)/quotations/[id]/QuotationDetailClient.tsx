@@ -5,11 +5,10 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import { type ColumnDef } from '@tanstack/react-table';
-import { Download, Save, Plus, Trash2, Send, PlusCircle, MinusCircle } from 'lucide-react';
+import { Download, Plus, Trash2, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
 import { updateQuotationStatus, updateQuotationItems, sendQuotationEmail } from '@/actions/quotations';
@@ -17,9 +16,16 @@ import RecordThread from '@/components/RecordThread';
 import ShareToChat from '@/components/ShareToChat';
 import dayjs from 'dayjs';
 import { confirmDialog } from '@/lib/confirmDialog';
+import { formatMoney } from '@/lib/money';
+import { cn } from '@/lib/utils';
+import AmountRows from '@/components/AmountRows';
 import DetailHeader from '@/components/DetailHeader';
-
-type QuotationStatus = 'draft' | 'sent' | 'confirmed';
+import HeroPanel from '@/components/HeroPanel';
+import InfoRows from '@/components/InfoRows';
+import Panel from '@/components/Panel';
+import StepTrack from '@/components/StepTrack';
+import UnsavedBar from '@/components/UnsavedBar';
+import { QUOTATION_STATUSES, QUOTATION_STATUS_LABEL, QUOTATION_STATUS_VARIANT, type QuotationStatus } from '../quotationStatus';
 
 interface QuotationItem {
   id: string;
@@ -76,18 +82,6 @@ interface EditItem {
 
 // DataTable requires { id: string }
 type EditItemRow = EditItem & { id: string };
-
-const statusLabel: Record<QuotationStatus, string> = {
-  draft: '초안',
-  sent: '발송',
-  confirmed: '확정',
-};
-
-const statusVariant: Record<QuotationStatus, 'secondary' | 'default' | 'outline'> = {
-  draft: 'secondary',
-  sent: 'default',
-  confirmed: 'outline',
-};
 
 let keyCounter = 0;
 function nextKey() { return `item-${++keyCounter}`; }
@@ -379,7 +373,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
       },
       {
         id: 'quantity',
-        header: () => <div className="text-right">수량</div>,
+        header: () => <div className="w-full text-right">수량</div>,
         size: 96,
         enableSorting: false,
         cell: ({ row }) => {
@@ -394,7 +388,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
       },
       {
         id: 'unit_price',
-        header: () => <div className="text-right">단가</div>,
+        header: () => <div className="w-full text-right">단가</div>,
         size: 128,
         enableSorting: false,
         cell: ({ row }) => {
@@ -405,24 +399,24 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
               <Input type="number" min={0} value={item.unit_price} onChange={(e) => updateItem(item.key, 'unit_price', e.target.value)} className="h-8 text-right text-sm w-full" />
             );
           }
-          return <div className="text-right text-sm">{`₩${price.toLocaleString()}`}</div>;
+          return <div className="text-right text-sm">{formatMoney(price)}</div>;
         },
       },
       {
         id: 'amount',
-        header: () => <div className="text-right">금액</div>,
+        header: () => <div className="w-full text-right">금액</div>,
         size: 128,
         enableSorting: false,
         cell: ({ row }) => {
           const item = row.original;
           const qty = parseInt(item.quantity, 10) || 0;
           const price = parseFloat(item.unit_price) || 0;
-          return <div className="text-right text-sm font-medium">{`₩${(qty * price).toLocaleString()}`}</div>;
+          return <div className="text-right text-sm font-medium">{formatMoney((qty * price))}</div>;
         },
       },
       {
         id: 'tax',
-        header: () => <div className="text-right">과세액</div>,
+        header: () => <div className="w-full text-right">부가세</div>,
         size: 96,
         enableSorting: false,
         cell: ({ row }) => {
@@ -434,10 +428,11 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
               <button
                 type="button"
                 onClick={() => { if (editable) updateItem(item.key, 'is_taxable', !item.is_taxable); }}
-                className={`text-sm ${editable ? 'cursor-pointer hover:opacity-70' : ''} ${item.is_taxable ? 'text-gray-700' : 'text-gray-400'}`}
+                className={`text-sm ${editable ? 'underline decoration-gray-300 underline-offset-4 hover:text-blue-700' : ''} ${item.is_taxable ? 'text-gray-700' : 'text-gray-400'}`}
                 disabled={!editable}
+                title={editable ? '누르면 과세·비과세가 바뀝니다' : undefined}
               >
-                {item.is_taxable ? `₩${Math.floor(qty * price * 0.1).toLocaleString()}` : '비과세'}
+                {item.is_taxable ? formatMoney(Math.floor(qty * price * 0.1)) : '비과세'}
               </button>
             </div>
           );
@@ -451,7 +446,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
         size: 48,
         enableSorting: false,
         cell: ({ row }) => (
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => removeItem(row.original.key)}>
+          <Button variant="ghost" size="sm" aria-label="항목 삭제" className="h-8 w-8 p-0 text-gray-500 hover:bg-red-50 hover:text-red-700" onClick={() => removeItem(row.original.key)}>
             <Trash2 size={14} />
           </Button>
         ),
@@ -480,7 +475,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
       },
       {
         id: 'quantity',
-        header: () => <div className="text-right">수량</div>,
+        header: () => <div className="w-full text-right">수량</div>,
         size: 96,
         enableSorting: false,
         cell: ({ row }) => {
@@ -495,7 +490,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
       },
       {
         id: 'unit_price',
-        header: () => <div className="text-right">금액</div>,
+        header: () => <div className="w-full text-right">금액</div>,
         size: 128,
         enableSorting: false,
         cell: ({ row }) => {
@@ -506,24 +501,24 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
               <Input type="number" min={0} value={item.unit_price} onChange={(e) => updateItem(item.key, 'unit_price', e.target.value)} className="h-8 text-right text-sm w-full" />
             );
           }
-          return <div className="text-right text-sm">{`₩${price.toLocaleString()}`}</div>;
+          return <div className="text-right text-sm">{formatMoney(price)}</div>;
         },
       },
       {
         id: 'subtotal',
-        header: () => <div className="text-right">소계</div>,
+        header: () => <div className="w-full text-right">소계</div>,
         size: 128,
         enableSorting: false,
         cell: ({ row }) => {
           const item = row.original;
           const qty = parseInt(item.quantity, 10) || 0;
           const price = parseFloat(item.unit_price) || 0;
-          return <div className="text-right text-sm font-medium">{`₩${(qty * price).toLocaleString()}`}</div>;
+          return <div className="text-right text-sm font-medium">{formatMoney((qty * price))}</div>;
         },
       },
       {
         id: 'tax',
-        header: () => <div className="text-right">과세액</div>,
+        header: () => <div className="w-full text-right">부가세</div>,
         size: 96,
         enableSorting: false,
         cell: ({ row }) => {
@@ -535,10 +530,11 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
               <button
                 type="button"
                 onClick={() => { if (editable) updateItem(item.key, 'is_taxable', !item.is_taxable); }}
-                className={`text-sm ${editable ? 'cursor-pointer hover:opacity-70' : ''} ${item.is_taxable ? 'text-gray-700' : 'text-gray-400'}`}
+                className={`text-sm ${editable ? 'underline decoration-gray-300 underline-offset-4 hover:text-blue-700' : ''} ${item.is_taxable ? 'text-gray-700' : 'text-gray-400'}`}
                 disabled={!editable}
+                title={editable ? '누르면 과세·비과세가 바뀝니다' : undefined}
               >
-                {item.is_taxable ? `₩${Math.floor(qty * price * 0.1).toLocaleString()}` : '비과세'}
+                {item.is_taxable ? formatMoney(Math.floor(qty * price * 0.1)) : '비과세'}
               </button>
             </div>
           );
@@ -552,7 +548,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
         size: 48,
         enableSorting: false,
         cell: ({ row }) => (
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => removeItem(row.original.key)}>
+          <Button variant="ghost" size="sm" aria-label="항목 삭제" className="h-8 w-8 p-0 text-gray-500 hover:bg-red-50 hover:text-red-700" onClick={() => removeItem(row.original.key)}>
             <Trash2 size={14} />
           </Button>
         ),
@@ -581,7 +577,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
       },
       {
         id: 'quantity',
-        header: () => <div className="text-right">수량</div>,
+        header: () => <div className="w-full text-right">수량</div>,
         size: 96,
         enableSorting: false,
         cell: ({ row }) => {
@@ -611,16 +607,16 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
                 onClick={() => toggleDiscountMode(item.key)}
                 className="h-8 px-2 text-xs font-medium border rounded-md hover:bg-gray-50 transition-colors"
               >
-                {item.discount_mode === 'percent' ? '%' : '₩'}
+                {item.discount_mode === 'percent' ? '%' : '원'}
               </button>
             );
           }
-          return <span className="text-xs text-gray-500">{item.discount_mode === 'percent' ? '%' : '₩'}</span>;
+          return <span className="text-xs text-gray-500">{item.discount_mode === 'percent' ? '%' : '원'}</span>;
         },
       },
       {
         id: 'discount_price',
-        header: () => <div className="text-right">할인값</div>,
+        header: () => <div className="w-full text-right">할인값</div>,
         size: 128,
         enableSorting: false,
         cell: ({ row }) => {
@@ -639,12 +635,12 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
               </div>
             );
           }
-          return <div className="text-right text-sm">{item.discount_mode === 'percent' ? `${value}%` : `₩${value.toLocaleString()}`}</div>;
+          return <div className="text-right text-sm">{item.discount_mode === 'percent' ? `${value}%` : formatMoney(value)}</div>;
         },
       },
       {
         id: 'subtotal',
-        header: () => <div className="text-right">할인액</div>,
+        header: () => <div className="w-full text-right">할인액</div>,
         size: 128,
         enableSorting: false,
         cell: ({ row }) => {
@@ -658,12 +654,12 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
             const price = Math.abs(parseFloat(item.unit_price) || 0);
             discountAmount = qty * price;
           }
-          return <div className="text-right text-sm font-medium text-red-600">{`-₩${discountAmount.toLocaleString()}`}</div>;
+          return <div className="text-right text-sm font-medium text-red-600">{formatMoney(-discountAmount)}</div>;
         },
       },
       {
         id: 'tax',
-        header: () => <div className="text-right">과세액</div>,
+        header: () => <div className="w-full text-right">부가세</div>,
         size: 96,
         enableSorting: false,
         cell: ({ row }) => {
@@ -682,10 +678,11 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
               <button
                 type="button"
                 onClick={() => { if (editable) updateItem(item.key, 'is_taxable', !item.is_taxable); }}
-                className={`text-sm ${editable ? 'cursor-pointer hover:opacity-70' : ''} ${item.is_taxable ? 'text-red-600' : 'text-gray-400'}`}
+                className={`text-sm ${editable ? 'underline decoration-gray-300 underline-offset-4 hover:text-blue-700' : ''} ${item.is_taxable ? 'text-red-600' : 'text-gray-400'}`}
                 disabled={!editable}
+                title={editable ? '누르면 과세·비과세가 바뀝니다' : undefined}
               >
-                {item.is_taxable ? `-₩${Math.floor(discountAmt * 0.1).toLocaleString()}` : '비과세'}
+                {item.is_taxable ? formatMoney(-Math.floor(discountAmt * 0.1)) : '비과세'}
               </button>
             </div>
           );
@@ -699,7 +696,7 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
         size: 48,
         enableSorting: false,
         cell: ({ row }) => (
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => removeItem(row.original.key)}>
+          <Button variant="ghost" size="sm" aria-label="항목 삭제" className="h-8 w-8 p-0 text-gray-500 hover:bg-red-50 hover:text-red-700" onClick={() => removeItem(row.original.key)}>
             <Trash2 size={14} />
           </Button>
         ),
@@ -709,14 +706,95 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editable, preDiscountTotal]);
 
+  // 좁은 화면에서 표 대신 쓰는 한 항목
+  function renderItemCard(item: EditItemRow) {
+    const qty = parseInt(item.quantity, 10) || 0;
+    const price = Math.abs(parseFloat(item.unit_price) || 0);
+    const isDiscount = item.type === 'discount';
+    const isPercent = isDiscount && item.discount_mode === 'percent';
+    const amount = isPercent ? Math.round(preDiscountTotal * price / 100) : qty * price;
+    const amountText = formatMoney(isDiscount ? -amount : amount);
+
+    if (!editable) {
+      return (
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="min-w-0">
+            <span className="block text-gray-900">{item.label || '-'}</span>
+            <span className="block text-[13px] text-gray-500">
+              {isPercent ? `${price}%` : `${formatMoney(price)}, ${qty}개`}{!item.is_taxable && ', 비과세'}
+            </span>
+          </span>
+          <span className={cn('flex-shrink-0 font-semibold tabular-nums', isDiscount && 'text-red-700')}>{amountText}</span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          {item.type === 'product' ? (
+            <Select value={item.product_id ?? ''} onValueChange={(v) => handleProductChange(item.key, v)}>
+              <SelectTrigger aria-label="제품" className="!h-11 w-full min-w-0 flex-1"><SelectValue placeholder="제품 선택" /></SelectTrigger>
+              <SelectContent>
+                {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input aria-label="항목명" placeholder="항목명" value={item.label} onChange={(e) => updateItem(item.key, 'label', e.target.value)} className="h-11 flex-1" />
+          )}
+          <Button variant="ghost" aria-label="항목 삭제" className="h-11 w-11 text-gray-500 hover:text-red-700" onClick={() => removeItem(item.key)}>
+            <Trash2 size={16} />
+          </Button>
+        </div>
+        <div className="flex items-end gap-2">
+          <label className={cn('text-[13px] text-gray-500', isDiscount ? 'w-24' : 'w-28')}>
+            {isDiscount ? '할인값' : '단가'}
+            <Input type="number" min={0} value={isDiscount ? String(price) : item.unit_price} onChange={(e) => updateItem(item.key, 'unit_price', e.target.value)} className="mt-1 h-11 text-right text-gray-900" />
+          </label>
+          {isDiscount && (
+            <button type="button" onClick={() => toggleDiscountMode(item.key)} aria-label="할인 단위 바꾸기" className="h-11 w-11 rounded-md border border-input bg-white text-sm">
+              {isPercent ? '%' : '원'}
+            </button>
+          )}
+          {!isPercent && (
+            <label className={cn('text-[13px] text-gray-500', isDiscount ? 'w-14' : 'w-[72px]')}>
+              수량
+              <Input type="number" min={1} value={item.quantity} onChange={(e) => updateItem(item.key, 'quantity', e.target.value)} className="mt-1 h-11 text-right text-gray-900" />
+            </label>
+          )}
+          <span className={cn('ml-auto pb-3 text-sm font-semibold whitespace-nowrap tabular-nums', isDiscount && 'text-red-700')}>{amountText}</span>
+        </div>
+        <label className="flex min-h-11 w-fit items-center gap-2 text-[13px] text-gray-600">
+          <input type="checkbox" checked={item.is_taxable} onChange={() => updateItem(item.key, 'is_taxable', !item.is_taxable)} className="accent-primary" />
+          부가세 적용
+        </label>
+      </div>
+    );
+  }
+
+  const sections = [
+    {
+      title: '제품', addLabel: '제품 추가', onAdd: addProductItem, columns: productColumns, rows: productRows, empty: '제품 항목이 없습니다',
+      total: productSubtotal, tax: productTax, tone: undefined,
+    },
+    {
+      title: '기타 비용', addLabel: '비용 추가', onAdd: addCustomItem, columns: customColumns, rows: customRows, empty: '기타 비용이 없습니다',
+      total: customSubtotal, tax: customTax, tone: undefined,
+    },
+    {
+      title: '할인', addLabel: '할인 추가', onAdd: addDiscountItem, columns: discountColumns, rows: discountRows, empty: '할인이 없습니다',
+      total: -discountTotal, tax: -discountTax, tone: 'discount' as const,
+    },
+  ];
+
   return (
-    <div className="space-y-4">
-      {/* 헤더 */}
+    <div className="space-y-5">
       <DetailHeader
         backHref="/quotations"
         backLabel="견적서"
-        title={`견적서 ${quotation.number}`}
-        badges={<Badge variant={statusVariant[quotation.status]}>{statusLabel[quotation.status]}</Badge>}
+        title={quotation.companies?.name ?? quotation.number}
+        badges={<Badge variant={QUOTATION_STATUS_VARIANT[quotation.status]}>{QUOTATION_STATUS_LABEL[quotation.status]}</Badge>}
+        meta={`${quotation.number}, ${dayjs(quotation.issued_at).format('YYYY.MM.DD')} 발행`}
       >
         <ShareToChat entityType="quotation" entityId={quotation.id} label={quotation.number} />
         <Select
@@ -724,197 +802,106 @@ export default function QuotationDetailClient({ quotation, products }: Props) {
           onValueChange={(v) => handleStatusChange(v as QuotationStatus)}
           disabled={isPending}
         >
-          <SelectTrigger className="w-24 h-8 text-xs">
-            <SelectValue />
-          </SelectTrigger>
+          <SelectTrigger aria-label="견적서 상태 변경" className="!h-11 w-24 sm:!h-9"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="draft">초안</SelectItem>
-            <SelectItem value="sent">발송</SelectItem>
-            <SelectItem value="confirmed">확정</SelectItem>
+            {QUOTATION_STATUSES.map((s) => <SelectItem key={s} value={s}>{QUOTATION_STATUS_LABEL[s]}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Button variant="outline" className="h-11 sm:h-9" onClick={handleDownload} disabled={isPending}>
+          <Download size={15} /> PDF
+        </Button>
+        <Button className="h-11 sm:h-9" onClick={handleSend} disabled={isPending}>
+          <Send size={15} /> 이메일 발송
+        </Button>
       </DetailHeader>
 
-      {/* 기본 정보 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-gray-500">업체명</p>
-            {quotation.companies ? (
-              <Link href={`/companies/${quotation.companies.id}`} className="font-medium hover:underline">
-                {quotation.companies.name}
-              </Link>
-            ) : (
-              <p className="font-medium">-</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-gray-500">발행자</p>
-            <p className="font-medium">{quotation.issued_by ? quotation.issued_by.split('@')[0] : '-'}</p>
-            {quotation.issued_by && (
-              <p className="text-xs text-gray-400">{quotation.issued_by}</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-gray-500">발행일</p>
-            <p className="font-medium">{dayjs(quotation.issued_at).format('YYYY-MM-DD')}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-gray-500">연결 발주</p>
-            {quotation.order_id ? (
-              <Link href={`/orders/${quotation.order_id}`} className="font-medium text-blue-600 hover:underline">
-                {quotation.orders?.order_number ?? '발주 상세 보기'}
-              </Link>
-            ) : (
-              <p className="font-medium text-gray-400">없음</p>
-            )}
-          </CardContent>
-        </Card>
+      <HeroPanel
+        label="견적 합계 (부가세 포함)"
+        headline={formatMoney(subtotal + tax)}
+        note={editable ? undefined : quotation.status === 'confirmed' ? '확정한 견적서라 고칠 수 없습니다' : '수주가 확정되어 고칠 수 없습니다'}
+      >
+        <StepTrack
+          label="견적 진행 단계"
+          steps={QUOTATION_STATUSES.map((s) => QUOTATION_STATUS_LABEL[s])}
+          current={QUOTATION_STATUSES.indexOf(quotation.status)}
+        />
+      </HeroPanel>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
+        <div className="min-w-0 space-y-5">
+          {sections.map((section) => (
+            <Panel
+              key={section.title}
+              title={section.title}
+              caption={section.rows.length > 0 ? `${section.rows.length}건` : undefined}
+              flush={section.rows.length > 0}
+              action={editable && (
+                <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={section.onAdd}>
+                  <Plus size={14} /> {section.addLabel}
+                </Button>
+              )}
+            >
+              {section.rows.length === 0 ? (
+                <p className="text-sm text-gray-500">{section.empty}</p>
+              ) : (
+                <>
+                  <DataTable columns={section.columns} data={section.rows} renderCard={renderItemCard} />
+                  <div className="border-t border-gray-100 px-5 py-4">
+                    <AmountRows
+                      className="ml-auto sm:max-w-xs"
+                      rows={[
+                        { label: '소계', value: formatMoney(section.total), tone: section.tone },
+                        ...(section.tax !== 0 ? [{ label: '부가세 포함', value: formatMoney(section.total + section.tax), tone: section.tone }] : []),
+                      ]}
+                    />
+                  </div>
+                </>
+              )}
+            </Panel>
+          ))}
+        </div>
+
+        <div className="grid min-w-0 gap-5 md:grid-cols-2 xl:sticky xl:top-5 xl:grid-cols-1">
+          <Panel title="금액">
+            <AmountRows
+              rows={[
+                { label: '공급가액', value: formatMoney(subtotal) },
+                { label: '부가세 (과세 항목 10%)', value: formatMoney(tax) },
+                { label: '합계', value: formatMoney(subtotal + tax), tone: 'total' },
+              ]}
+            />
+          </Panel>
+          <Panel title="견적 정보">
+            <InfoRows
+              rows={[
+                {
+                  label: '거래처',
+                  value: quotation.companies && (
+                    <Link href={`/companies/${quotation.companies.id}`} className="font-medium text-blue-700 hover:underline">{quotation.companies.name}</Link>
+                  ),
+                },
+                { label: '발행인', value: quotation.issued_by },
+                { label: '발행일', value: dayjs(quotation.issued_at).format('YYYY.MM.DD') },
+                {
+                  label: '연결 수주',
+                  value: quotation.order_id && (
+                    <Link href={`/orders/${quotation.order_id}`} className="font-medium text-blue-700 hover:underline">
+                      {quotation.orders?.order_number ?? '수주 보기'}
+                    </Link>
+                  ),
+                },
+              ]}
+            />
+          </Panel>
+        </div>
       </div>
-
-      {/* 제품 항목 */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">제품 항목</CardTitle>
-            {editable && (
-              <Button variant="outline" size="sm" className="h-8" onClick={addProductItem}>
-                <Plus size={14} /> 제품 추가
-              </Button>
-            )}
-            {!editable && (
-              <p className="text-xs text-gray-400">
-                {quotation.status === 'confirmed' ? '확정된 견적서는 수정 불가' : '발주가 확정되어 수정 불가'}
-              </p>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <DataTable
-            columns={productColumns}
-            data={productRows}
-            emptyMessage="제품 항목이 없습니다"
-          />
-          {productItems.length > 0 && (
-            <div className="px-4 py-2 border-t text-right text-sm text-gray-500 space-y-0.5">
-              <div>소계: ₩{productSubtotal.toLocaleString()}</div>
-              {productTaxable > 0 && (
-                <>
-                  <div className="text-xs text-gray-400">과세: ₩{productTax.toLocaleString()}</div>
-                  <div className="text-xs text-gray-400">과세포함: ₩{(productSubtotal + productTax).toLocaleString()}</div>
-                </>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 기타 비용 */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">기타 비용</CardTitle>
-            {editable && (
-              <Button variant="outline" size="sm" className="h-8" onClick={addCustomItem}>
-                <PlusCircle size={14} /> 항목 추가
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <DataTable
-            columns={customColumns}
-            data={customRows}
-            emptyMessage="기타 비용 없음"
-          />
-          {customItems.length > 0 && (
-            <div className="px-4 py-2 border-t text-right text-sm text-gray-500 space-y-0.5">
-              <div>소계: ₩{customSubtotal.toLocaleString()}</div>
-              {customTaxable > 0 && (
-                <>
-                  <div className="text-xs text-gray-400">과세: ₩{customTax.toLocaleString()}</div>
-                  <div className="text-xs text-gray-400">과세포함: ₩{(customSubtotal + customTax).toLocaleString()}</div>
-                </>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 할인 */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">할인</CardTitle>
-            {editable && (
-              <Button variant="outline" size="sm" className="h-8" onClick={addDiscountItem}>
-                <MinusCircle size={14} /> 할인 추가
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <DataTable
-            columns={discountColumns}
-            data={discountRows}
-            emptyMessage="할인 없음"
-          />
-          {discountItems.length > 0 && (
-            <div className="px-4 py-2 border-t text-right text-sm text-red-500 space-y-0.5">
-              <div>할인 합계: -₩{discountTotal.toLocaleString()}</div>
-              {discountTaxable > 0 && (
-                <>
-                  <div className="text-xs text-red-400">과세 감면: -₩{discountTax.toLocaleString()}</div>
-                  <div className="text-xs text-red-400">과세포함: -₩{(discountTotal + discountTax).toLocaleString()}</div>
-                </>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 합계 */}
-      <Card>
-        <CardContent className="pt-4 pb-4 space-y-1">
-          <div className="flex justify-between text-sm text-gray-500">
-            <span>공급가액</span><span>₩{subtotal.toLocaleString()}</span>
-          </div>
-          <div className="flex justify-between text-sm text-gray-500">
-            <span>부가세 (과세 항목 × 10%)</span><span>₩{tax.toLocaleString()}</span>
-          </div>
-          <div className="flex justify-between text-base font-bold pt-1 border-t">
-            <span>합계</span><span>₩{(subtotal + tax).toLocaleString()}</span>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* 레코드 스레드 — 이 견적서에 붙는 대화 + 역링크 */}
-      <Card>
-        <CardContent className="py-4">
-          <RecordThread entityType="quotation" entityId={quotation.id} entityLabel={quotation.number} />
-        </CardContent>
-      </Card>
+      <Panel>
+        <RecordThread entityType="quotation" entityId={quotation.id} entityLabel={quotation.number} />
+      </Panel>
 
-      {/* 하단 액션 버튼 */}
-      <div className="flex justify-end gap-2">
-        {editable && dirty && (
-          <Button onClick={handleSave} disabled={isPending}>
-            <Save size={14} /> 변경사항 저장
-          </Button>
-        )}
-        <Button variant="outline" onClick={handleDownload} disabled={isPending}>
-          <Download size={14} /> PDF 다운로드
-        </Button>
-        <Button onClick={handleSend} disabled={isPending}>
-          <Send size={14} /> 이메일 발송
-        </Button>
-      </div>
+      {editable && dirty && <UnsavedBar saving={isPending} onSave={handleSave} />}
     </div>
   );
 }

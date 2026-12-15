@@ -3,16 +3,19 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Plus, Trash2, Eye, Save, Download, Printer } from 'lucide-react';
+import { Plus, Download, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createQuotation } from '@/actions/quotations';
 import { getCompanyProductPrices } from '@/actions/companies';
 import type { Company, Product } from '@/types/database';
+import { formatMoney } from '@/lib/money';
+import AmountRows from '@/components/AmountRows';
 import DetailHeader from '@/components/DetailHeader';
+import EmptyState from '@/components/EmptyState';
+import Panel from '@/components/Panel';
+import QuoteLineRow from './QuoteLineRow';
 import { Segmented } from '@/components/ui/segmented';
 import { cn } from '@/lib/utils';
 
@@ -233,262 +236,125 @@ export default function NewQuotationClient({ companies, products, demoMode = fal
       <div className={cn('space-y-4 lg:block lg:w-1/2 lg:overflow-y-auto lg:p-1', mobileView !== 'form' && 'hidden')}>
         <DetailHeader backHref="/quotations" backLabel="견적서" title="견적서 작성" />
 
-        {/* 업체 선택 */}
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">수신 업체</CardTitle></CardHeader>
-          <CardContent>
-            <Select value={companyId} onValueChange={handleCompanyChange}>
-              <SelectTrigger><SelectValue placeholder="업체 선택" /></SelectTrigger>
-              <SelectContent>
-                {companies.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </CardContent>
-        </Card>
+        <Panel title="받는 거래처">
+          <Select value={companyId} onValueChange={handleCompanyChange}>
+            <SelectTrigger aria-label="받는 거래처" className="!h-11 w-full sm:!h-9"><SelectValue placeholder="거래처 선택" /></SelectTrigger>
+            <SelectContent>
+              {companies.map((c) => (
+                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {loadingPrices && <p className="mt-2 text-[13px] text-gray-500">이 거래처의 단가를 불러오는 중입니다</p>}
+          {!companyId && <p className="mt-2 text-[13px] text-gray-500">거래처를 고르면 그 거래처의 단가로 제품을 담을 수 있습니다</p>}
+        </Panel>
 
-        {/* 제품 항목 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base">제품</CardTitle>
-              <Button variant="outline" size="sm" onClick={addDevice} disabled={!companyId || loadingPrices}>
-                <Plus size={14} /> 제품 추가
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {!companyId && (
-              <p className="text-sm text-gray-400 text-center py-4">업체를 먼저 선택하세요</p>
-            )}
-            {loadingPrices && (
-              <p className="text-sm text-gray-400 text-center py-4">단가 불러오는 중...</p>
-            )}
-            {companyId && !loadingPrices && deviceItems.map((item, index) => (
-              <div key={index} className="grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-4 space-y-1">
-                  {index === 0 && <Label className="text-xs">제품</Label>}
-                  <Select value={item.product_id} onValueChange={(v) => updateDevice(index, 'product_id', v)}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue placeholder="제품 선택" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {visibleProducts.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="col-span-1 space-y-1">
-                  {index === 0 && <Label className="text-xs">수량</Label>}
-                  <Input
-                    type="number" min={1}
-                    value={item.quantity}
-                    onChange={(e) => updateDevice(index, 'quantity', e.target.value)}
-                    className="h-9 text-right"
-                  />
-                </div>
-                <div className="col-span-2 space-y-1">
-                  {index === 0 && <Label className="text-xs text-blue-500">단가</Label>}
-                  <Input
-                    type="number" min={0}
-                    value={item.unit_price}
-                    onChange={(e) => updateDevice(index, 'unit_price', e.target.value)}
-                    className="h-9 text-right"
-                  />
-                </div>
-                <div className="col-span-2 space-y-1">
-                  {index === 0 && <Label className="text-xs">소계</Label>}
-                  <p className="h-9 flex items-center justify-end text-sm font-medium">
-                    ₩{(item.quantity * item.unit_price).toLocaleString()}
-                  </p>
-                </div>
-                <div className="col-span-2 space-y-1">
-                  {index === 0 && <Label className="text-xs">과세액</Label>}
-                  <button
-                    type="button"
-                    onClick={() => updateDevice(index, 'is_taxable', item.is_taxable ? 0 : 1)}
-                    className={`h-9 w-full flex items-center justify-end text-sm cursor-pointer hover:opacity-70 ${item.is_taxable ? 'text-gray-700' : 'text-gray-400'}`}
-                  >
-                    {item.is_taxable ? `₩${Math.floor(item.quantity * item.unit_price * 0.1).toLocaleString()}` : '비과세'}
-                  </button>
-                </div>
-                <div className="col-span-1">
-                  <Button
-                    variant="ghost" size="icon"
-                    onClick={() => removeDevice(index)}
-                    disabled={deviceItems.length === 1}
-                    className="h-9 w-9 text-red-500"
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {companyId && !loadingPrices && (
-              <div className="flex justify-end pt-2 border-t text-sm text-gray-500">
-                제품 소계: <span className="ml-2 font-semibold text-gray-700">₩{deviceTotal.toLocaleString()}</span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 옵션 항목 */}
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base">옵션</CardTitle>
-              <Button variant="outline" size="sm" onClick={addOption} disabled={!companyId || loadingPrices}>
-                <Plus size={14} /> 옵션 추가
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {!companyId && (
-              <p className="text-sm text-gray-400 text-center py-2">업체를 먼저 선택하세요</p>
-            )}
-            {companyId && optionItems.length === 0 && (
-              <p className="text-sm text-gray-400 text-center py-2">옵션 없음 — 옵션 추가 버튼으로 추가하세요</p>
-            )}
-            {companyId && optionItems.map((item, index) => (
-              <div key={index} className="grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-4 space-y-1">
-                  {index === 0 && <Label className="text-xs">옵션명</Label>}
-                  <Input
-                    placeholder="예: 설치비, 케이블, 보증 연장"
-                    value={item.label}
-                    onChange={(e) => updateOption(index, 'label', e.target.value)}
-                    className="h-9"
-                  />
-                </div>
-                <div className="col-span-1 space-y-1">
-                  {index === 0 && <Label className="text-xs">수량</Label>}
-                  <Input
-                    type="number" min={1}
-                    value={item.quantity}
-                    onChange={(e) => updateOption(index, 'quantity', e.target.value)}
-                    className="h-9 text-right"
-                  />
-                </div>
-                <div className="col-span-2 space-y-1">
-                  {index === 0 && <Label className="text-xs">단가</Label>}
-                  <Input
-                    type="number" min={0}
-                    value={item.unit_price}
-                    onChange={(e) => updateOption(index, 'unit_price', e.target.value)}
-                    className="h-9 text-right"
-                  />
-                </div>
-                <div className="col-span-2 space-y-1">
-                  {index === 0 && <Label className="text-xs">소계</Label>}
-                  <p className="h-9 flex items-center justify-end text-sm font-medium">
-                    ₩{(item.quantity * item.unit_price).toLocaleString()}
-                  </p>
-                </div>
-                <div className="col-span-2 space-y-1">
-                  {index === 0 && <Label className="text-xs">과세액</Label>}
-                  <button
-                    type="button"
-                    onClick={() => updateOption(index, 'is_taxable', item.is_taxable ? 0 : 1)}
-                    className={`h-9 w-full flex items-center justify-end text-sm cursor-pointer hover:opacity-70 ${item.is_taxable ? 'text-gray-700' : 'text-gray-400'}`}
-                  >
-                    {item.is_taxable ? `₩${Math.floor(item.quantity * item.unit_price * 0.1).toLocaleString()}` : '비과세'}
-                  </button>
-                </div>
-                <div className="col-span-1">
-                  <Button
-                    variant="ghost" size="icon"
-                    onClick={() => removeOption(index)}
-                    className="h-9 w-9 text-red-500"
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {companyId && optionItems.length > 0 && (
-              <div className="flex justify-end pt-2 border-t text-sm text-gray-500">
-                옵션 소계: <span className="ml-2 font-semibold text-gray-700">₩{optionTotal.toLocaleString()}</span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 합계 */}
         {companyId && !loadingPrices && (
-          <Card>
-            <CardContent className="pt-4 pb-4 space-y-1">
-              <div className="flex justify-between text-sm text-gray-500">
-                <span>제품 합계</span><span>₩{deviceTotal.toLocaleString()}</span>
-              </div>
-              {optionItems.length > 0 && (
-                <div className="flex justify-between text-sm text-gray-500">
-                  <span>옵션 합계</span><span>₩{optionTotal.toLocaleString()}</span>
-                </div>
+          <>
+            <Panel
+              title="제품"
+              caption={formatMoney(deviceTotal)}
+              action={<Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={addDevice}><Plus size={14} /> 제품 추가</Button>}
+            >
+              <ul className="divide-y divide-gray-100">
+                {deviceItems.map((item, index) => (
+                  <QuoteLineRow
+                    key={index}
+                    quantity={item.quantity}
+                    unitPrice={item.unit_price}
+                    taxable={item.is_taxable}
+                    onQuantityChange={(v) => updateDevice(index, 'quantity', v)}
+                    onPriceChange={(v) => updateDevice(index, 'unit_price', v)}
+                    onTaxableChange={(v) => updateDevice(index, 'is_taxable', v ? 1 : 0)}
+                    onRemove={() => removeDevice(index)}
+                    removable={deviceItems.length > 1}
+                  >
+                    <Select value={item.product_id} onValueChange={(v) => updateDevice(index, 'product_id', v)}>
+                      <SelectTrigger aria-label="제품" className="!h-11 w-full sm:!h-9"><SelectValue placeholder="제품 선택" /></SelectTrigger>
+                      <SelectContent>
+                        {visibleProducts.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </QuoteLineRow>
+                ))}
+              </ul>
+            </Panel>
+
+            <Panel
+              title="옵션"
+              caption={optionItems.length > 0 ? formatMoney(optionTotal) : undefined}
+              action={<Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={addOption}><Plus size={14} /> 옵션 추가</Button>}
+            >
+              {optionItems.length === 0 ? (
+                <p className="text-sm text-gray-500">설치비, 케이블, 보증 연장처럼 제품이 아닌 항목을 더할 수 있습니다</p>
+              ) : (
+                <ul className="divide-y divide-gray-100">
+                  {optionItems.map((item, index) => (
+                    <QuoteLineRow
+                      key={index}
+                      quantity={item.quantity}
+                      unitPrice={item.unit_price}
+                      taxable={item.is_taxable}
+                      onQuantityChange={(v) => updateOption(index, 'quantity', v)}
+                      onPriceChange={(v) => updateOption(index, 'unit_price', v)}
+                      onTaxableChange={(v) => updateOption(index, 'is_taxable', v ? 1 : 0)}
+                      onRemove={() => removeOption(index)}
+                    >
+                      <Input aria-label="옵션명" placeholder="예: 설치비" value={item.label} onChange={(e) => updateOption(index, 'label', e.target.value)} className="h-11 sm:h-9" />
+                    </QuoteLineRow>
+                  ))}
+                </ul>
               )}
-              <div className="flex justify-between text-sm text-gray-500">
-                <span>공급가액</span><span>₩{subtotal.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-sm text-gray-500">
-                <span>과세 대상</span><span>₩{taxableTotal.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-sm text-gray-500">
-                <span>부가세 (10%)</span><span>₩{tax.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-base font-bold pt-1 border-t">
-                <span>합계</span><span>₩{(subtotal + tax).toLocaleString()}</span>
-              </div>
-            </CardContent>
-          </Card>
+            </Panel>
+
+            <Panel title="금액">
+              <AmountRows
+                rows={[
+                  { label: '공급가액', value: formatMoney(subtotal) },
+                  ...(taxableTotal !== subtotal ? [{ label: '과세 대상', value: formatMoney(taxableTotal) }] : []),
+                  { label: '부가세 10%', value: formatMoney(tax) },
+                  { label: '합계', value: formatMoney(subtotal + tax), tone: 'total' },
+                ]}
+              />
+            </Panel>
+          </>
         )}
 
-        {/* 액션 버튼 */}
         <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            variant="outline"
-            onClick={handlePreview}
-            disabled={!companyId || loadingPrices || loadingPreview}
-          >
-            <Eye size={16} />
-            {loadingPreview ? '생성 중...' : '미리보기'}
+          <Button className="h-11 flex-1" variant="outline" onClick={handlePreview} disabled={!companyId || loadingPrices || loadingPreview}>
+            {loadingPreview ? '만드는 중...' : 'PDF 미리보기'}
           </Button>
-          <Button
-            className="flex-1"
-            onClick={handleSave}
-            disabled={isSaving || !companyId || loadingPrices}
-          >
-            <Save size={16} />
-            {isSaving ? '저장 중...' : '저장'}
+          <Button className="h-11 flex-1" onClick={handleSave} disabled={isSaving || !companyId || loadingPrices}>
+            {isSaving ? '저장 중...' : '초안으로 저장'}
           </Button>
         </div>
       </div>
 
       {/* ── 오른쪽: PDF 미리보기 ─────────────────── */}
-      <div className={cn('h-[calc(100dvh-11rem)] flex-col overflow-hidden rounded-xl border bg-[#e6eaf2] lg:flex lg:h-auto lg:w-1/2', mobileView === 'preview' ? 'flex' : 'hidden')}>
-        <div className="flex items-center justify-between px-4 py-2 bg-white border-b">
-          <span className="text-sm font-medium text-gray-600">PDF 미리보기</span>
+      <div className={cn('h-[calc(100dvh-11rem)] flex-col overflow-hidden rounded-2xl bg-[#e1e7f1] lg:flex lg:h-auto lg:w-1/2', mobileView === 'preview' ? 'flex' : 'hidden')}>
+        <div className="flex items-center justify-between border-b border-gray-100 bg-white px-5 py-2.5">
+          <h2 className="font-semibold tracking-tight text-gray-900">PDF 미리보기</h2>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handleDownload} disabled={!previewUrl} className="h-8 text-xs">
-              <Download size={13} /> 다운로드
+            <Button variant="outline" size="sm" onClick={handleDownload} disabled={!previewUrl} className="h-11 sm:h-8">
+              <Download size={14} /> 다운로드
             </Button>
-            <Button variant="outline" size="sm" onClick={handlePrint} disabled={!previewUrl} className="h-8 text-xs">
-              <Printer size={13} /> 인쇄
+            <Button variant="outline" size="sm" onClick={handlePrint} disabled={!previewUrl} className="h-11 sm:h-8">
+              <Printer size={14} /> 인쇄
             </Button>
           </div>
         </div>
 
         <div className="flex-1 relative">
           {loadingPreview && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#e6eaf2]">
-              <p className="text-sm text-gray-400">PDF 생성 중...</p>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <p className="text-sm text-gray-600">PDF를 만드는 중입니다</p>
             </div>
           )}
           {!loadingPreview && !previewUrl && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-gray-400">
-              <Eye size={40} strokeWidth={1} />
-              <p className="text-sm">항목 입력 후 미리보기를 눌러주세요</p>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <EmptyState title="아직 미리보기가 없습니다" description="항목을 채우고 PDF 미리보기를 누르면 여기에 나타납니다." />
             </div>
           )}
           {previewUrl && (

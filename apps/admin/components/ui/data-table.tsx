@@ -89,7 +89,7 @@ export function DataTable<TData extends { id: string }>({
     <Table>
       <TableHeader>
         {table.getHeaderGroups().map((hg) => (
-          <TableRow key={hg.id} className="bg-gray-50">
+          <TableRow key={hg.id} className="bg-gray-50/60 hover:bg-gray-50/60">
             {hg.headers.map((header) => {
               const sortable = header.column.getCanSort();
               const sorted = header.column.getIsSorted();

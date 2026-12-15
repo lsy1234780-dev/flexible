@@ -39,6 +39,13 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* 검정 대신 남색 기운의 그림자 — 얇은 윤곽 + 넓게 퍼지는 그림자를 겹친다 */
+  --shadow-xs: 0 1px 2px rgb(21 42 87 / 0.05);
+  --shadow-sm: 0 0 0 1px rgb(21 42 87 / 0.05), 0 1px 2px rgb(21 42 87 / 0.05);
+  --shadow-md: 0 0 0 1px rgb(21 42 87 / 0.06), 0 2px 4px rgb(21 42 87 / 0.04), 0 8px 20px -6px rgb(21 42 87 / 0.14);
+  --shadow-lg: 0 0 0 1px rgb(21 42 87 / 0.05), 0 12px 32px -8px rgb(21 42 87 / 0.2);
+  --shadow-xl: 0 0 0 1px rgb(21 42 87 / 0.05), 0 20px 48px -12px rgb(21 42 87 / 0.26);
+  --shadow-2xl: 0 32px 72px -16px rgb(21 42 87 / 0.34);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -57,7 +64,7 @@
   --card-foreground: #131a26;
   --popover: oklch(1 0 0);
   --popover-foreground: #131a26;
-  --primary: #131a26;
+  --primary: #17305f;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: #eef1f6;
   --secondary-foreground: #131a26;
@@ -67,7 +74,7 @@
   --accent-foreground: #131a26;
   --destructive: oklch(0.577 0.245 27.325);
   --border: #e2e6ed;
-  --input: #e2e6ed;
+  --input: #d8dee8;
   --ring: #2563eb;
   --chart-1: #2563eb;
   --chart-2: #152a57;
@@ -145,6 +152,25 @@
   select:disabled {
     cursor: not-allowed;
   }
+}
+
+/* 페이지마다 직접 쓴 흰 상자(rounded border bg-white)의 테두리를 한 곳에서 통일 — 개별 shadow 유틸이 있으면 그쪽이 우선 */
+@layer components {
+  main :is(.rounded-lg, .rounded-xl).border.bg-white {
+    border-color: #e6eaf1;
+    box-shadow: 0 1px 2px rgb(21 42 87 / 0.04);
+  }
+}
+
+/* 사이드바와 같은 재질의 강조 패널 */
+.panel-surface {
+  background:
+    radial-gradient(60% 130% at 100% 0, #2c59b8 0, transparent 70%),
+    radial-gradient(45% 100% at 0 100%, #14506e 0, transparent 70%),
+    var(--sidebar);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 18px 36px -18px rgb(15 31 66 / 0.55);
 }
 
 /* ─── 사이드바 ─── */

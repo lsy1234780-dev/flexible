@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
@@ -16,26 +16,18 @@ import { createCompany, updateCompanyStatus } from '@/actions/companies';
 import dayjs from 'dayjs';
 import type { Company } from '@/types/database';
 import { Segmented } from '@/components/ui/segmented';
-
-const statusLabel: Record<Company['status'], string> = {
-  pending: '승인대기',
-  active: '활성',
-  suspended: '정지',
-};
-
-const statusVariant: Record<Company['status'], 'default' | 'secondary' | 'destructive' | 'outline'> = {
-  pending: 'outline',
-  active: 'default',
-  suspended: 'destructive',
-};
+import HeroCounts from '@/components/HeroCounts';
+import HeroPanel from '@/components/HeroPanel';
+import SearchInput from '@/components/SearchInput';
+import { COMPANY_STATUSES, COMPANY_STATUS_LABEL, COMPANY_STATUS_VARIANT, type CompanyStatus } from './companyStatus';
 
 interface Props { companies: Company[]; }
 
-type StatusFilter = 'all' | 'pending' | 'active' | 'suspended';
+type RoleFilter = 'all' | 'supplier' | 'customer';
 
-interface RoleFilters {
-  supplier: boolean;
-  customer: boolean;
+function roleLabel(company: Company): string {
+  const roles = [company.is_supplier && '공급처', company.is_customer && '고객사'].filter(Boolean);
+  return roles.length > 0 ? roles.join(', ') : '미지정';
 }
 
 export default function CompaniesClient({ companies }: Props) {
@@ -43,8 +35,8 @@ export default function CompaniesClient({ companies }: Props) {
   const [createOpen, setCreateOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [roleFilters, setRoleFilters] = useState<RoleFilters>({ supplier: false, customer: false });
+  const [statusFilter, setStatusFilter] = useState<CompanyStatus | null>(null);
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
 
   const filteredCompanies = useMemo(() => {
     let result = companies;
@@ -52,17 +44,17 @@ export default function CompaniesClient({ companies }: Props) {
       const q = search.toLowerCase();
       result = result.filter((c) => c.name.toLowerCase().includes(q));
     }
-    if (statusFilter !== 'all') {
+    if (statusFilter) {
       result = result.filter((c) => c.status === statusFilter);
     }
-    if (roleFilters.supplier) {
+    if (roleFilter === 'supplier') {
       result = result.filter((c) => c.is_supplier);
     }
-    if (roleFilters.customer) {
+    if (roleFilter === 'customer') {
       result = result.filter((c) => c.is_customer);
     }
     return result;
-  }, [companies, search, statusFilter, roleFilters]);
+  }, [companies, search, statusFilter, roleFilter]);
 
   function handleStatusChange(id: string, status: Company['status']) {
     startTransition(async () => {
@@ -72,143 +64,142 @@ export default function CompaniesClient({ companies }: Props) {
     });
   }
 
-  const columns = useMemo<ColumnDef<Company, unknown>[]>(() => [
+  function renderStatusSelect(company: Company) {
+    return (
+      <div className="flex shrink-0 justify-end" onClick={(e) => e.stopPropagation()}>
+        <Select
+          value={company.status}
+          onValueChange={(v) => handleStatusChange(company.id, v as CompanyStatus)}
+          disabled={isPending}
+        >
+          <SelectTrigger aria-label={`${company.name} 상태 변경`} className="!h-11 w-28 text-[13px] md:!h-8"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {COMPANY_STATUSES.map((s) => <SelectItem key={s} value={s}>{COMPANY_STATUS_LABEL[s]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
+
+  const columns: ColumnDef<Company, unknown>[] = [
     {
       accessorKey: 'name',
-      header: '업체명',
-      cell: ({ row }) => (
-        <span className="font-medium">{row.original.name}</span>
-      ),
+      header: '거래처',
+      cell: ({ row }) => <span className="font-medium text-gray-900">{row.original.name}</span>,
     },
+    { id: 'roles', header: '구분', cell: ({ row }) => <span className="text-gray-600">{roleLabel(row.original)}</span> },
     {
-      id: 'roles',
-      header: '구분',
+      id: 'contact',
+      header: '담당자',
       cell: ({ row }) => (
-        <div className="flex gap-1">
-          {row.original.is_supplier && <Badge variant="secondary">공급처</Badge>}
-          {row.original.is_customer && <Badge variant="outline">고객사</Badge>}
-          {!row.original.is_supplier && !row.original.is_customer && (
-            <span className="text-xs text-gray-400">미지정</span>
-          )}
-        </div>
+        <span className="text-gray-600">
+          {[row.original.contact_name, row.original.contact_phone].filter(Boolean).join(', ') || '-'}
+        </span>
       ),
     },
     {
       accessorKey: 'status',
       header: '상태',
       cell: ({ row }) => (
-        <Badge variant={statusVariant[row.original.status]}>
-          {statusLabel[row.original.status]}
-        </Badge>
+        <Badge variant={COMPANY_STATUS_VARIANT[row.original.status]}>{COMPANY_STATUS_LABEL[row.original.status]}</Badge>
       ),
     },
     {
       accessorKey: 'created_at',
       header: '등록일',
-      cell: ({ row }) => (
-        <span className="text-sm text-gray-500">
-          {dayjs(row.original.created_at).format('YYYY-MM-DD')}
-        </span>
-      ),
+      cell: ({ row }) => <span className="text-gray-600 tabular-nums">{dayjs(row.original.created_at).format('YYYY.MM.DD')}</span>,
     },
     {
       id: 'actions',
-      header: () => <span className="flex justify-end">관리</span>,
+      header: () => <span className="sr-only">상태 변경</span>,
       enableSorting: false,
-      cell: ({ row }) => (
-        <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
-          <Select
-            value={row.original.status}
-            onValueChange={(v) => handleStatusChange(row.original.id, v as Company['status'])}
-            disabled={isPending}
-          >
-            <SelectTrigger className="w-28 h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="pending">승인대기</SelectItem>
-              <SelectItem value="active">활성</SelectItem>
-              <SelectItem value="suspended">정지</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      ),
+      cell: ({ row }) => renderStatusSelect(row.original),
     },
-  ], [isPending]);
+  ];
+
+  const pendingCount = companies.filter((c) => c.status === 'pending').length;
 
   async function handleCreate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const result = await createCompany(formData);
     if (result.error) { toast.error(result.error); return; }
-    toast.success('업체가 등록되었습니다');
+    toast.success('거래처가 등록되었습니다');
     setCreateOpen(false);
     router.refresh();
   }
 
-  const emptyMessage = search || statusFilter !== 'all' || roleFilters.supplier || roleFilters.customer
-    ? '조건에 맞는 업체가 없습니다'
-    : '등록된 업체가 없습니다';
+  const emptyMessage = search || statusFilter || roleFilter !== 'all'
+    ? '조건에 맞는 거래처가 없습니다'
+    : '등록된 거래처가 없습니다';
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">거래처 관리</h1>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <Button className="h-11 sm:h-9" onClick={() => setCreateOpen(true)}>
           <Plus size={16} /> 거래처 등록
         </Button>
       </div>
 
-      {/* 검색 */}
-      <div className="relative">
-        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="업체명 검색"
-          className="h-9 pl-9"
-        />
-      </div>
-
-      {/* 필터 */}
-      <div className="flex items-center gap-2 justify-between">
-        <div className="flex items-center gap-2.5 rounded-lg border bg-white px-3 py-1.5">
-          <span className="text-[11px] text-gray-400 font-medium">구분</span>
-          {([['supplier', '공급처'], ['customer', '고객사']] as const).map(([key, label]) => (
-            <label key={key} className="flex items-center gap-1.5 text-xs font-medium text-gray-600 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={roleFilters[key]}
-                onChange={(e) => setRoleFilters((prev) => ({ ...prev, [key]: e.target.checked }))}
-                className="rounded border-gray-300"
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-        <Segmented
+      <HeroPanel
+        label="등록된 거래처"
+        headline={`${companies.length}곳`}
+        note={pendingCount > 0 ? `${pendingCount}곳이 가입 승인을 기다립니다` : '승인을 기다리는 곳은 없습니다'}
+      >
+        <HeroCounts
           label="거래처 상태"
           value={statusFilter}
-          onChange={setStatusFilter}
-          options={[['all', '전체'], ['pending', '대기'], ['active', '활성'], ['suspended', '정지']]}
+          onSelect={(status) => setStatusFilter(status === statusFilter ? null : status)}
+          items={COMPANY_STATUSES.map((key) => ({ key, label: COMPANY_STATUS_LABEL[key], count: companies.filter((c) => c.status === key).length }))}
         />
+      </HeroPanel>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput value={search} onChange={setSearch} placeholder="거래처 이름 검색" className="sm:flex-1" />
+        <div className="flex items-center gap-2">
+          {statusFilter && (
+            <Button variant="ghost" className="h-11 shrink-0 text-blue-700 sm:h-9" onClick={() => setStatusFilter(null)}>전체 보기</Button>
+          )}
+          <Segmented
+            label="거래처 구분"
+            value={roleFilter}
+            onChange={setRoleFilter}
+            options={[['all', '전체'], ['customer', '고객사'], ['supplier', '공급처']]}
+            className="flex-1 sm:flex-none"
+          />
+        </div>
       </div>
 
-      <div className="rounded-lg border bg-white overflow-x-auto">
+      <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <DataTable
           columns={columns}
           data={filteredCompanies}
           onRowClick={(c) => router.push(`/companies/${c.id}`)}
           emptyMessage={emptyMessage}
+          renderCard={(company) => (
+            <div className="flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                <span className="flex items-center gap-2">
+                  <span className="truncate font-medium text-gray-900">{company.name}</span>
+                  <Badge variant={COMPANY_STATUS_VARIANT[company.status]}>{COMPANY_STATUS_LABEL[company.status]}</Badge>
+                </span>
+                <span className="mt-1 block truncate text-[13px] text-gray-500">
+                  {roleLabel(company)}{company.contact_name && `, 담당 ${company.contact_name}`}
+                </span>
+              </span>
+              {renderStatusSelect(company)}
+            </div>
+          )}
         />
       </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>업체 등록</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>거래처 등록</DialogTitle></DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="name">업체명</Label>
+              <Label htmlFor="name">거래처 이름</Label>
               <Input id="name" name="name" placeholder="예) AA유통" required />
             </div>
             <div className="space-y-1.5">

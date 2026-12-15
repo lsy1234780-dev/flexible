@@ -31,7 +31,6 @@ export interface EntityDef {
   module: string | null;    // 소유 모듈 키(workspace_modules.module_key). null = 코어(항상)
   source: EntitySource | MembersSource;
   href: (id: string) => string; // 멘션 칩 클릭 시 이동(상세 없으면 '#')
-  chip: string;             // tailwind 칩 색상
 }
 
 export const ENTITY_REGISTRY: EntityDef[] = [
@@ -39,49 +38,41 @@ export const ENTITY_REGISTRY: EntityDef[] = [
     type: 'user', label: '멤버', module: null,
     source: { kind: 'members' },
     href: () => '#',
-    chip: 'bg-violet-50 text-violet-700 hover:bg-violet-100 border-violet-200',
   },
   {
     type: 'company', label: '거래처', module: 'partners',
     source: { table: 'companies', labelColumns: ['name'], searchColumns: ['name'], orderColumn: 'created_at' },
     href: (id) => `/companies/${id}`,
-    chip: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-200',
   },
   {
     type: 'deal', label: '딜', module: 'crm_pipeline',
     source: { table: 'deals', labelColumns: ['title'], searchColumns: ['title'], orderColumn: 'updated_at' },
     href: () => '/deals',
-    chip: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200',
   },
   {
     type: 'order', label: '수주', module: 'orders',
     source: { table: 'orders', labelColumns: ['order_number'], searchColumns: ['order_number'], orderColumn: 'created_at' },
     href: (id) => `/orders/${id}`,
-    chip: 'bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200',
   },
   {
     type: 'quotation', label: '견적', module: 'quotations',
     source: { table: 'quotations', labelColumns: ['number'], searchColumns: ['number'], orderColumn: 'issued_at' },
     href: (id) => `/quotations/${id}`,
-    chip: 'bg-orange-50 text-orange-700 hover:bg-orange-100 border-orange-200',
   },
   {
     type: 'product', label: '제품', module: 'products',
     source: { table: 'products', labelColumns: ['name'], searchColumns: ['name'], orderColumn: 'created_at' },
     href: (id) => `/products/${id}`,
-    chip: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200',
   },
   {
     type: 'category', label: '카테고리', module: 'products',
     source: { table: 'categories', labelColumns: ['name'], searchColumns: ['name'], orderColumn: 'sort_order', orderAsc: true },
     href: () => '/categories',
-    chip: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border-teal-200',
   },
   {
     type: 'warehouse', label: '창고', module: 'logistics',
     source: { table: 'warehouses', labelColumns: ['name'], searchColumns: ['name'], orderColumn: 'created_at' },
     href: (id) => `/warehouses/${id}`,
-    chip: 'bg-cyan-50 text-cyan-700 hover:bg-cyan-100 border-cyan-200',
   },
   {
     // 주의: table은 receiving_orders지만 상세 라우트는 /receiving-orders/[id] — /receiving/[id]는
@@ -89,7 +80,6 @@ export const ENTITY_REGISTRY: EntityDef[] = [
     type: 'receiving', label: '입고', module: 'receiving',
     source: { table: 'receiving_orders', labelColumns: ['title'], searchColumns: ['title'], orderColumn: 'created_at' },
     href: (id) => `/receiving-orders/${id}`,
-    chip: 'bg-lime-50 text-lime-700 hover:bg-lime-100 border-lime-200',
   },
   {
     // 상세 라우트는 /receiving/[id] — 위 receiving(입고, receiving_orders) 엔티티와 이름이
@@ -97,7 +87,6 @@ export const ENTITY_REGISTRY: EntityDef[] = [
     type: 'purchase_order', label: '구매발주', module: 'receiving',
     source: { table: 'purchase_orders', labelColumns: ['title'], searchColumns: ['title', 'po_number'], orderColumn: 'created_at' },
     href: (id) => `/receiving/${id}`,
-    chip: 'bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 border-fuchsia-200',
   },
   {
     // 휴가 신청 — 승인(approvals entity_type='leave')·인박스 링크·검색용.
@@ -105,14 +94,12 @@ export const ENTITY_REGISTRY: EntityDef[] = [
     type: 'leave', label: '휴가', module: 'attendance',
     source: { table: 'leave_requests', labelColumns: ['user_name'], searchColumns: ['user_name', 'reason'], orderColumn: 'created_at' },
     href: () => '/attendance/leaves',
-    chip: 'bg-sky-50 text-sky-700 hover:bg-sky-100 border-sky-200',
   },
   {
     // 초과근무 사전 신청 — 승인(approvals entity_type='overtime')·인박스 링크용.
     type: 'overtime', label: '초과근무', module: 'attendance',
     source: { table: 'overtime_requests', labelColumns: ['user_name'], searchColumns: ['user_name', 'reason'], orderColumn: 'created_at' },
     href: () => '/attendance',
-    chip: 'bg-orange-50 text-orange-700 hover:bg-orange-100 border-orange-200',
   },
   {
     // 경비 청구 — 승인(approvals entity_type='expense')·인박스 링크·레코드 스레드용.
@@ -120,13 +107,11 @@ export const ENTITY_REGISTRY: EntityDef[] = [
     type: 'expense', label: '경비', module: 'expenses',
     source: { table: 'expense_claims', labelColumns: ['title', 'user_name'], searchColumns: ['title', 'user_name'], orderColumn: 'created_at' },
     href: (id) => `/expenses/${id}`,
-    chip: 'bg-pink-50 text-pink-700 hover:bg-pink-100 border-pink-200',
   },
   {
     type: 'as', label: 'A/S', module: 'service',
     source: { table: 'as_requests', labelColumns: ['number', 'customer_name'], searchColumns: ['number', 'customer_name'], orderColumn: 'created_at' },
     href: (id) => `/as/${id}`,
-    chip: 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200',
   },
 ];
 
@@ -145,9 +130,8 @@ export function entityHref(type: string, id: string): string {
   return def ? def.href(id) : '#';
 }
 
-export function entityChipClass(type: string): string {
-  return getEntityDef(type)?.chip ?? 'bg-gray-50 text-gray-700 hover:bg-gray-100 border-gray-200';
-}
+/** 멘션 칩 색 — 종류는 글자로 구분하고 색은 하나만 쓴다 */
+export const ENTITY_CHIP = 'bg-[#eaf0fb] text-[#17305f]';
 
 export const ENTITY_LABEL: Record<string, string> = Object.fromEntries(
   ENTITY_REGISTRY.map((e) => [e.type, e.label]),

@@ -9,7 +9,7 @@ import dayjs from 'dayjs';
 import {
   Send, AtSign, X, SmilePlus, MessageSquare,
   ChevronLeft, Paperclip, FileText, Download, Share2,
-  ExternalLink, Loader2, Bot,
+  ChevronRight, Loader2, Bot,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
@@ -17,8 +17,9 @@ import {
   getMentionCandidates, getMentionCategories, uploadChatFile, getChatEntityDetails,
   type MentionInput, type AttachmentInput, type EntityDetail,
 } from '@/actions/chat';
-import { entityChipClass, ENTITY_LABEL } from '@/lib/entityLink';
+import { ENTITY_CHIP, ENTITY_LABEL } from '@/lib/entityLink';
 import { PresenceBadge } from '@/components/chat/Presence';
+import ChatAvatar from '@/components/chat/ChatAvatar';
 import type { PresenceInfo } from '@/actions/presence';
 
 export const EMOJIS = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
@@ -63,7 +64,7 @@ function AttachmentView({ att }: { att: Attachment }) {
       ? (
         <a href={url} target="_blank" rel="noreferrer" className="block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt={att.file_name} className="max-h-60 max-w-xs rounded-md border object-cover" />
+          <img src={url} alt={att.file_name} className="max-h-60 max-w-full rounded-lg object-cover shadow-sm sm:max-w-xs" />
         </a>
       )
       : <div className="h-32 w-48 animate-pulse rounded-md bg-gray-100" />;
@@ -74,11 +75,11 @@ function AttachmentView({ att }: { att: Attachment }) {
       target="_blank"
       rel="noreferrer"
       download={att.file_name}
-      className="inline-flex items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-[#f5f7fb]"
     >
       <FileText size={15} className="text-gray-400" />
-      <span className="max-w-48 truncate">{att.file_name}</span>
-      {att.size_bytes != null && <span className="text-xs text-gray-400">{formatSize(att.size_bytes)}</span>}
+      <span className="min-w-0 truncate">{att.file_name}</span>
+      {att.size_bytes != null && <span className="flex-shrink-0 text-xs text-gray-500">{formatSize(att.size_bytes)}</span>}
       <Download size={13} className="text-gray-400" />
     </a>
   );
@@ -95,21 +96,30 @@ export interface MessageItemProps {
   onForward?: (msg: Message, rect: DOMRect) => void;
   replyCount?: number;
   presence?: PresenceInfo | null; // 작성자의 부재 정보 (휴가/자리비움) — 있으면 이름 옆 배지
+  /** 바로 앞 글에 이어 쓴 글이면 이름과 얼굴을 생략한다 */
+  grouped?: boolean;
+  /** 날짜 구분선이 없는 곳에서 시각 앞에 날짜를 붙인다 */
+  withDate?: boolean;
 }
+
+// 마우스가 있으면 올렸을 때만, 터치 화면에서는 늘 보인다
+const ACTION = 'inline-flex h-11 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-gray-500 transition-[color,opacity] hover:text-gray-900 sm:h-6';
+const ON_HOVER = 'sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100';
 
 // 업무 기록 불변 원칙: 메시지 수정/삭제는 지원하지 않는다 (097).
 // 한 번 보낸 메시지는 업무 근거로 남는다 — 오타는 정정 메시지로.
-export function MessageItem({ m, meId, meName, onReact, onJump, onOpenThread, onForward, replyCount = 0, presence = null }: MessageItemProps) {
+export function MessageItem({ m, meId, meName, onReact, onJump, onOpenThread, onForward, replyCount = 0, presence = null, grouped = false, withDate = false }: MessageItemProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const mine = m.author_id === meId;
+  const time = dayjs(m.created_at).format(withDate ? 'MM.DD HH:mm' : 'HH:mm');
+  const name = m.author_id === meId ? meName : (m.author_name ?? '사용자');
 
   // 시스템(ERP 봇) 메시지 — 상태 전이 자동 기록. 회색 한 줄로 컴팩트하게.
   if (m.is_system) {
     return (
-      <div className="flex items-center gap-2 py-0.5 text-xs text-gray-400">
-        <Bot size={12} className="flex-shrink-0 text-gray-300" />
+      <div className="flex items-center gap-3 py-1.5 text-[13px] text-gray-500">
+        <span className="flex w-9 flex-shrink-0 justify-center"><Bot size={15} /></span>
         <span className="min-w-0 break-words">{m.body}</span>
-        <span className="ml-auto flex-shrink-0 text-[10px] text-gray-300">{dayjs(m.created_at).format('MM.DD HH:mm')}</span>
+        <span className="flex-shrink-0 text-xs tabular-nums">{time}</span>
       </div>
     );
   }
@@ -123,93 +133,104 @@ export function MessageItem({ m, meId, meName, onReact, onJump, onOpenThread, on
   }
 
   return (
-    <div className="group flex flex-col relative">
-      <div className="flex items-baseline gap-2">
-        <span className="text-sm font-semibold text-gray-900">{mine ? meName : (m.author_name ?? '사용자')}</span>
-        {presence && <PresenceBadge info={presence} />}
-        <span className="text-[11px] text-gray-400">{dayjs(m.created_at).format('MM.DD HH:mm')}</span>
-        {m.edited_at && <span className="text-[10px] text-gray-300">(수정됨)</span>}
-        <span className="ml-auto hidden group-hover:flex items-center gap-1">
-          <button onClick={() => setPickerOpen((v) => !v)} className="p-1 text-gray-400 hover:text-gray-700" title="반응 추가">
-            <SmilePlus size={14} />
-          </button>
-          {onForward && (
-            <button
-              onClick={(e) => onForward(m, (e.currentTarget as HTMLButtonElement).getBoundingClientRect())}
-              className="p-1 text-gray-400 hover:text-blue-600"
-              title="DM으로 전달"
-            >
-              <Share2 size={13} />
+    <div className={cn('group flex gap-3', !grouped && 'pt-2')}>
+      {grouped ? (
+        <span className="w-9 flex-shrink-0 pt-0.5 text-center text-xs text-gray-500 tabular-nums opacity-0 group-hover:opacity-100">
+          {time}
+        </span>
+      ) : (
+        <ChatAvatar name={name} />
+      )}
+      <div className="min-w-0 flex-1">
+        {!grouped && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className="text-sm font-semibold text-gray-900">{name}</span>
+            {presence && <PresenceBadge info={presence} />}
+            <span className="text-xs text-gray-500 tabular-nums">{time}</span>
+            {m.edited_at && <span className="text-xs text-gray-500">수정됨</span>}
+          </div>
+        )}
+
+        {m.body && <p className="text-sm leading-relaxed break-keep whitespace-pre-wrap text-gray-800 [overflow-wrap:anywhere]">{m.body}</p>}
+
+        {m.message_attachments?.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-2">
+            {m.message_attachments.map((a) => <AttachmentView key={a.id} att={a} />)}
+          </div>
+        )}
+
+        {m.message_mentions?.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {m.message_mentions.map((mn, i) => (
+              <button
+                key={i}
+                onClick={() => onJump(mn.entity_type, mn.entity_id)}
+                className={cn('inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors hover:bg-[#dbe5f8] sm:min-h-7', ENTITY_CHIP)}
+                title={`${ENTITY_LABEL[mn.entity_type] ?? mn.entity_type} 보기`}
+              >
+                <span className="flex-shrink-0 font-normal opacity-75">{ENTITY_LABEL[mn.entity_type] ?? mn.entity_type}</span>
+                <span className="truncate">{mn.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {agg.size > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {[...agg.entries()].map(([emoji, info]) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => onReact(m.id, emoji)}
+                aria-pressed={info.mine}
+                aria-label={`${emoji} 반응 ${info.count}개`}
+                className={cn(
+                  'inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors sm:h-7 sm:px-2.5',
+                  info.mine ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200' : 'bg-gray-100 text-gray-700 hover:bg-gray-200',
+                )}
+              >
+                <span>{emoji}</span>
+                <span className="tabular-nums">{info.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="-ml-1.5 flex flex-wrap items-center gap-x-1">
+          {onOpenThread && (
+            // 숨기지 않고 항상 노출 — 답글은 멘션 자동 상속(075)이 걸린 핵심 동선이다
+            <button type="button" onClick={onOpenThread} className={cn(ACTION, replyCount > 0 && 'text-blue-700 hover:text-blue-900')}>
+              <MessageSquare size={13} />
+              {replyCount > 0 ? `답글 ${replyCount}개` : '답글'}
             </button>
           )}
-        </span>
-      </div>
-
-      {m.body && <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{m.body}</p>}
-
-      {m.message_attachments?.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-2">
-          {m.message_attachments.map((a) => <AttachmentView key={a.id} att={a} />)}
-        </div>
-      )}
-
-      {m.message_mentions?.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1">
-          {m.message_mentions.map((mn, i) => (
-            <button
-              key={i}
-              onClick={() => onJump(mn.entity_type, mn.entity_id)}
-              className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs transition-colors', entityChipClass(mn.entity_type))}
-              title={`${ENTITY_LABEL[mn.entity_type] ?? mn.entity_type} 보기`}
-            >
-              <span className="opacity-60">{ENTITY_LABEL[mn.entity_type] ?? mn.entity_type}</span>
-              {mn.label}
+          <button type="button" onClick={() => setPickerOpen((v) => !v)} aria-expanded={pickerOpen} className={cn(ACTION, !pickerOpen && ON_HOVER)}>
+            <SmilePlus size={13} />
+            반응
+          </button>
+          {onForward && (
+            <button type="button" onClick={(e) => onForward(m, e.currentTarget.getBoundingClientRect())} title="DM으로 전달" className={cn(ACTION, ON_HOVER)}>
+              <Share2 size={13} />
+              전달
             </button>
-          ))}
-        </div>
-      )}
-
-      {(agg.size > 0 || pickerOpen) && (
-        <div className="mt-1 flex flex-wrap items-center gap-1">
-          {[...agg.entries()].map(([emoji, info]) => (
-            <button
-              key={emoji}
-              onClick={() => onReact(m.id, emoji)}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors',
-                info.mine ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100',
-              )}
-            >
-              <span>{emoji}</span>
-              <span className="tabular-nums">{info.count}</span>
-            </button>
-          ))}
+          )}
           {pickerOpen && (
-            <span className="inline-flex items-center gap-0.5 rounded-full border border-gray-200 bg-white px-1 py-0.5">
+            <span className="inline-flex items-center rounded-full bg-white px-1 shadow-md">
               {EMOJIS.map((e) => (
-                <button key={e} onClick={() => { onReact(m.id, e); setPickerOpen(false); }} className="rounded px-1 text-sm hover:bg-gray-100">
+                <button
+                  key={e}
+                  type="button"
+                  aria-label={`${e} 반응`}
+                  onClick={() => { onReact(m.id, e); setPickerOpen(false); }}
+                  className="h-11 w-11 rounded-full text-lg hover:bg-gray-100 sm:h-8 sm:w-8 sm:text-base"
+                >
                   {e}
                 </button>
               ))}
             </span>
           )}
         </div>
-      )}
-
-      {onOpenThread && (
-        // 호버로 숨기지 않고 항상 노출 — 답글 기능은 멘션 자동 상속(075)이 걸려있는 핵심 동선이라
-        // 발견 못 해서 안 쓰는 게 최악. 답글 없을 땐 옅게, 있으면 파란색으로 존재감을 높인다.
-        <button
-          onClick={onOpenThread}
-          className={cn(
-            'mt-1 inline-flex w-fit items-center gap-1 rounded text-xs font-medium transition-colors',
-            replyCount > 0 ? 'text-blue-600 hover:underline' : 'text-gray-400 hover:text-gray-600',
-          )}
-        >
-          <MessageSquare size={12} />
-          {replyCount > 0 ? `답글 ${replyCount}개` : '답글'}
-        </button>
-      )}
+      </div>
     </div>
   );
 }
@@ -226,6 +247,8 @@ export interface ComposerProps {
   /** 입력 중 이벤트 — 타이핑 인디케이터 브로드캐스트용 (스로틀은 호출부 책임) */
   onTyping?: () => void;
 }
+
+const TOOL = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50 sm:h-8 sm:w-8';
 
 export function Composer({ channelId, placeholder, onSend, quotedMessage, onDismissQuote, onTyping }: ComposerProps) {
   const [body, setBody] = useState('');
@@ -378,8 +401,10 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
     }
   }
 
+  const hasContent = !!body.trim() || pending.length > 0 || files.length > 0 || !!quotedMessage;
+
   async function submit() {
-    if (!body.trim() && pending.length === 0 && files.length === 0 && !quotedMessage) return;
+    if (!hasContent) return;
     setSending(true);
     const finalBody = quotedMessage
       ? `> [#${quotedMessage.channelName}] ${quotedMessage.author}: ${quotedMessage.body}${body.trim() ? `\n\n${body}` : ''}`
@@ -393,28 +418,26 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
   }
 
   return (
-    <div className="border-t p-3 relative">
+    <div className="@container relative px-3 pt-1 pb-3">
       {quotedMessage && (
-        <div className="mb-2 flex items-start gap-2 rounded-md border-l-2 border-blue-400 bg-blue-50/60 px-2 py-1.5">
-          <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-medium text-blue-600 mb-0.5">
-              #{quotedMessage.channelName} · {quotedMessage.author}
-            </p>
-            <p className="text-sm text-gray-700 line-clamp-3 whitespace-pre-wrap break-words">{quotedMessage.body}</p>
+        <div className="mb-2 flex items-start gap-2 rounded-lg bg-[#f1f4f9] py-2 pr-1 pl-3">
+          <div className="min-w-0 flex-1">
+            <p className="mb-0.5 text-xs font-medium text-gray-600">#{quotedMessage.channelName}, {quotedMessage.author}</p>
+            <p className="line-clamp-3 text-sm break-keep whitespace-pre-wrap text-gray-800 [overflow-wrap:anywhere]">{quotedMessage.body}</p>
           </div>
-          <button onClick={onDismissQuote} className="flex-shrink-0 mt-0.5 text-gray-400 hover:text-gray-600">
-            <X size={13} />
+          <button type="button" onClick={onDismissQuote} aria-label="인용 빼기" className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-gray-500 hover:text-gray-900 sm:h-8 sm:w-8">
+            <X size={15} />
           </button>
         </div>
       )}
       {pending.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-0">
+        <div className="mb-2 flex flex-wrap gap-1">
           {pending.map((m, i) => (
-            <span key={i} className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs', entityChipClass(m.entity_type))}>
-              <span className="opacity-60">{ENTITY_LABEL[m.entity_type] ?? m.entity_type}</span>
-              {m.label}
-              <button onClick={() => setPending((prev) => prev.filter((_, j) => j !== i))} className="hover:opacity-70">
-                <X size={11} />
+            <span key={i} className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md pl-2.5 text-[13px] font-medium', ENTITY_CHIP)}>
+              <span className="flex-shrink-0 font-normal opacity-75">{ENTITY_LABEL[m.entity_type] ?? m.entity_type}</span>
+              <span className="truncate">{m.label}</span>
+              <button type="button" aria-label={`${m.label} 빼기`} onClick={() => setPending((prev) => prev.filter((_, j) => j !== i))} className="flex h-11 w-11 flex-shrink-0 items-center justify-center hover:opacity-70 sm:h-7 sm:w-7">
+                <X size={13} />
               </button>
             </span>
           ))}
@@ -424,21 +447,21 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
       {(files.length > 0 || uploading) && (
         <div className="mb-2 flex flex-wrap gap-1">
           {files.map((f, i) => (
-            <span key={i} className="inline-flex items-center gap-1 rounded border bg-gray-50 px-1.5 py-0.5 text-xs text-gray-700">
-              <Paperclip size={11} className="opacity-60" />
-              <span className="max-w-40 truncate">{f.file_name}</span>
-              <button onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} className="hover:opacity-70">
-                <X size={11} />
+            <span key={i} className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-gray-100 pl-2.5 text-[13px] text-gray-700">
+              <Paperclip size={13} className="flex-shrink-0 opacity-70" />
+              <span className="truncate">{f.file_name}</span>
+              <button type="button" aria-label={`${f.file_name} 빼기`} onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} className="flex h-11 w-11 flex-shrink-0 items-center justify-center hover:opacity-70 sm:h-7 sm:w-7">
+                <X size={13} />
               </button>
             </span>
           ))}
-          {uploading && <span className="text-xs text-gray-400">업로드 중…</span>}
+          {uploading && <span className="self-center text-[13px] text-gray-500">올리는 중...</span>}
         </div>
       )}
 
       {menuOpen && (
         <div
-          className="absolute bottom-full left-3 mb-1 w-72 rounded-lg border bg-white shadow-lg overflow-hidden"
+          className="absolute bottom-full left-3 z-20 mb-1 w-72 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl bg-white shadow-xl"
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -449,32 +472,30 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
           }}
         >
           {!activeCat ? (
-            <div className="py-1" ref={catListRef}>
-              <p className="px-3 py-1 text-[11px] font-semibold text-gray-400">
-                {atIndex !== null ? `@ 멘션${atQuery ? ` — "${atQuery}"` : ' — 무엇을 태그할까요?'}` : '무엇을 멘션할까요?'}
+            <div className="max-h-80 overflow-y-auto p-1.5" ref={catListRef}>
+              <p className="px-2.5 pt-1 pb-1.5 text-[13px] text-gray-500">
+                {atQuery ? `"${atQuery}"(으)로 찾는 중` : '무엇을 언급할까요?'}
               </p>
               {filteredCats.map((cat, i) => (
                 <button
                   key={cat.type}
                   onClick={() => selectCategory(cat)}
-                  className={cn('flex w-full items-center gap-2 px-3 py-2 text-left text-sm', highlightedCat === i ? 'bg-gray-100' : 'hover:bg-gray-100')}
+                  className={cn('flex h-11 w-full items-center rounded-md px-2.5 text-left text-sm text-gray-800 sm:h-9', highlightedCat === i ? 'bg-[#eef2f9]' : 'hover:bg-[#f5f7fb]')}
                 >
-                  <span className={cn('rounded border px-1.5 py-0.5 text-[10px]', entityChipClass(cat.type))}>{cat.label}</span>
-                  <span className="text-gray-700">{cat.label} 멘션</span>
+                  {cat.label}
                 </button>
               ))}
               {categories && filteredCats.length === 0 && (
-                <p className="px-3 py-3 text-xs text-gray-400">{atQuery ? `"${atQuery}"에 맞는 멘션 유형이 없습니다` : '멘션 가능한 모듈이 없습니다'}</p>
+                <p className="px-2.5 py-3 text-[13px] text-gray-500">{atQuery ? `"${atQuery}"에 맞는 종류가 없습니다` : '언급할 수 있는 항목이 없습니다'}</p>
               )}
-              {!categories && <p className="px-3 py-3 text-xs text-gray-400">불러오는 중…</p>}
+              {!categories && <p className="px-2.5 py-3 text-[13px] text-gray-500">불러오는 중...</p>}
             </div>
           ) : (
             <div>
-              <div className="flex items-center gap-1 border-b px-2 py-1.5">
-                <button onClick={() => { setActiveCat(null); setHighlightedItem(-1); }} className="p-1 text-gray-400 hover:text-gray-700">
-                  <ChevronLeft size={14} />
+              <div className="flex items-center border-b border-gray-100 pr-3">
+                <button type="button" aria-label="종류 다시 고르기" onClick={() => { setActiveCat(null); setHighlightedItem(-1); }} className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-gray-500 hover:text-gray-900">
+                  <ChevronLeft size={16} />
                 </button>
-                <span className={cn('rounded border px-1.5 py-0.5 text-[10px]', entityChipClass(activeCat.type))}>{activeCat.label}</span>
                 <input
                   autoFocus
                   value={query}
@@ -499,22 +520,23 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
                       setHighlightedItem(-1);
                     }
                   }}
-                  placeholder={`${activeCat.label} 검색…`}
-                  className="flex-1 px-1 py-0.5 text-sm outline-none"
+                  placeholder={`${activeCat.label} 검색`}
+                  aria-label={`${activeCat.label} 검색`}
+                  className="h-11 min-w-0 flex-1 text-sm outline-none"
                 />
               </div>
-              <div ref={itemListRef} className="max-h-56 overflow-y-auto py-1">
+              <div ref={itemListRef} className="max-h-56 overflow-y-auto p-1.5">
                 {items.map((c, i) => (
                   <button
                     key={`${c.entity_type}-${c.entity_id}`}
                     onClick={() => addMention(c)}
-                    className={cn('flex w-full items-center gap-2 px-3 py-2 text-left text-sm', highlightedItem === i ? 'bg-gray-100' : 'hover:bg-gray-100')}
+                    className={cn('flex h-11 w-full items-center rounded-md px-2.5 text-left text-sm text-gray-800 sm:h-9', highlightedItem === i ? 'bg-[#eef2f9]' : 'hover:bg-[#f5f7fb]')}
                   >
                     <span className="truncate">{c.label}</span>
                   </button>
                 ))}
                 {items.length === 0 && (
-                  <p className="px-3 py-3 text-xs text-gray-400">{query ? '결과 없음' : '항목이 없습니다'}</p>
+                  <p className="px-2.5 py-3 text-[13px] text-gray-500">{query ? '찾는 항목이 없습니다' : '항목이 없습니다'}</p>
                 )}
               </div>
             </div>
@@ -522,23 +544,8 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
         </div>
       )}
 
-      <div className="flex items-end gap-2">
+      <div className="rounded-xl border border-input bg-white transition-shadow focus-within:border-blue-400 focus-within:ring-3 focus-within:ring-blue-100">
         <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => handleFiles(e.target.files)} />
-        <button
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border text-gray-500 hover:bg-gray-100 disabled:opacity-50"
-          title="파일 첨부"
-        >
-          <Paperclip size={16} />
-        </button>
-        <button
-          onClick={openMenu}
-          className={cn('flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border transition-colors', menuOpen ? 'bg-primary text-white' : 'text-gray-500 hover:bg-gray-100')}
-          title="엔티티 멘션 (거래처/딜/제품/수주 태그)"
-        >
-          <AtSign size={16} />
-        </button>
         <textarea
           ref={textareaRef}
           value={body}
@@ -568,17 +575,36 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
             if (e.key === 'Escape' && menuOpen) { e.preventDefault(); closeMenu(); return; }
             if (e.key === 'Enter' && !e.shiftKey && !menuOpen) { e.preventDefault(); submit(); }
           }}
-          placeholder={`${placeholder} (Enter 전송, Shift+Enter 줄바꿈, @ 멘션)`}
+          placeholder={placeholder}
+          aria-label={placeholder}
           rows={1}
-          className="min-w-0 flex-1 resize-none rounded-md border px-3 py-2 text-sm outline-none placeholder:whitespace-nowrap focus:ring-1 focus:ring-gray-400"
+          className="field-sizing-content block max-h-40 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed outline-none placeholder:text-gray-500"
         />
-        <button
-          onClick={submit}
-          disabled={sending}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md bg-primary text-white hover:bg-primary/90 disabled:opacity-50"
-        >
-          <Send size={15} />
-        </button>
+        <div className="flex items-center gap-0.5 p-1.5">
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="파일 첨부" title="파일 첨부" className={TOOL}>
+            <Paperclip size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={openMenu}
+            aria-expanded={menuOpen}
+            aria-label="거래처, 제품, 수주 등 언급하기"
+            title="거래처, 제품, 수주 등 언급하기"
+            className={cn(TOOL, menuOpen && 'bg-[#eaf0fb] text-[#17305f]')}
+          >
+            <AtSign size={17} />
+          </button>
+          <span className="ml-1.5 hidden text-xs text-gray-500 @md:block">Enter로 전송, Shift+Enter로 줄바꿈</span>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={sending || !hasContent}
+            aria-label="보내기"
+            className="ml-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg bg-primary text-white transition-colors hover:bg-primary/90 disabled:bg-gray-100 disabled:text-gray-400 sm:h-8 sm:w-8"
+          >
+            <Send size={15} />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -629,54 +655,47 @@ export function ContextPanel({ messages, onClose }: ContextPanelProps) {
     grouped.set(d.entity_type, cur);
   }
 
-  const typeLabel: Record<string, string> = {
-    company: '거래처', order: '수주', quotation: '견적', product: '제품',
-    as: 'A/S', deal: '딜', receiving: '입고', warehouse: '창고', user: '멤버',
-  };
-
   return (
-    <aside className="absolute inset-0 z-30 flex flex-shrink-0 flex-col bg-white md:static md:w-72 md:rounded-r-2xl md:border-l">
-      <div className="flex items-center justify-between px-4 h-12 border-b">
-        <span className="text-sm font-semibold text-gray-700">이 대화의 맥락</span>
-        <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-700">
+    <aside className="absolute inset-0 z-30 flex flex-shrink-0 flex-col bg-white md:static md:w-72 md:rounded-r-2xl md:border-l md:border-gray-100">
+      <div className="flex h-14 items-center justify-between border-b border-gray-100 pr-2 pl-4">
+        <h2 className="text-sm font-semibold text-gray-900">언급된 항목</h2>
+        <button type="button" onClick={onClose} aria-label="닫기" className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 md:h-8 md:w-8">
           <X size={16} />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {loading && (
-          <div className="flex items-center justify-center py-8 text-gray-400">
+          <div className="flex items-center justify-center py-8 text-gray-500">
             <Loader2 size={16} className="animate-spin mr-2" />
-            <span className="text-sm">불러오는 중…</span>
+            <span className="text-sm">불러오는 중...</span>
           </div>
         )}
 
         {!loading && details.length === 0 && (
-          <div className="py-8 text-center">
-            <p className="text-sm text-gray-400">언급된 레코드가 없습니다.</p>
-            <p className="text-xs text-gray-300 mt-1">@ 버튼으로 거래처·수주 등을 태그하면 여기 표시됩니다.</p>
+          <div className="px-4 py-8 text-center">
+            <p className="text-sm font-medium text-gray-700">아직 언급된 항목이 없습니다</p>
+            <p className="mt-1 text-[13px] break-keep text-gray-500">글을 쓸 때 @ 버튼으로 거래처나 수주를 고르면 여기에 모입니다.</p>
           </div>
         )}
 
         {!loading && [...grouped.entries()].map(([type, items]) => (
           <div key={type}>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-              {typeLabel[type] ?? type}
-            </p>
-            <div className="space-y-1.5">
+            <h3 className="mb-1 px-2 text-[13px] font-medium text-gray-500">{ENTITY_LABEL[type] ?? type}</h3>
+            <div>
               {items.map((item) => (
                 <a
                   key={item.entity_id}
                   href={item.href}
-                  className="flex items-start justify-between gap-2 rounded-lg border bg-gray-50 px-3 py-2 hover:bg-gray-100 transition-colors group"
+                  className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-[#f5f7fb]"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-gray-800 truncate">{item.label}</p>
+                    <p className="truncate text-sm font-medium text-gray-900">{item.label}</p>
                     {item.info && (
-                      <p className="text-xs text-gray-500 mt-0.5">{item.info}</p>
+                      <p className="mt-0.5 text-[13px] text-gray-500">{item.info}</p>
                     )}
                   </div>
-                  <ExternalLink size={12} className="flex-shrink-0 mt-1 text-gray-300 group-hover:text-gray-500" />
+                  <ChevronRight size={16} className="flex-shrink-0 text-gray-400" />
                 </a>
               ))}
             </div>

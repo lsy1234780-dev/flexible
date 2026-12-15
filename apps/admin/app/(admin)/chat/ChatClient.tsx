@@ -1,17 +1,16 @@
 'use client';
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
-import { ArrowLeft, Plus, Hash, User, X, Bell, BellOff, AtSign as AtSignIcon, PanelRight, Search as SearchIcon } from 'lucide-react';
+import { ArrowLeft, Plus, Hash, X, Bell, BellOff, AtSign, PanelRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import {
   getMessagesPage, getMessageById, getMessagesSince, sendMessage, createChannel, getChannels,
-  markChannelRead, toggleReaction, getWorkspaceMembers, startDirectMessage,
+  markChannelRead, toggleReaction, startDirectMessage,
   getMyMentions, searchMessages, setChannelMuted,
   type MyMention, type AttachmentInput, type MessageSearchResult,
 } from '@/actions/chat';
@@ -22,9 +21,14 @@ import { MessageItem, Composer, ContextPanel, type Message, type Mention, type Q
 import { PresenceBadge, MyStatusControl } from '@/components/chat/Presence';
 import { getPresenceMap, type PresenceMap, type PresenceInfo } from '@/actions/presence';
 import type { Channel } from './page';
+import ChatAvatar from '@/components/chat/ChatAvatar';
+import MessageList from '@/components/chat/MessageList';
+import MemberPopover, { popoverCoords, type PopoverCoords } from '@/components/chat/MemberPopover';
+import NewChannelDialog from '@/components/chat/NewChannelDialog';
 import EmptyState from '@/components/EmptyState';
+import SearchInput from '@/components/SearchInput';
 
-interface Member { user_id: string; name: string; email: string; department: string | null }
+const ICON_BUTTON = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-[#e6ebf4] hover:text-gray-900 md:h-8 md:w-8';
 
 interface Props {
   channels: Channel[];
@@ -49,7 +53,9 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
   const [threadParent, setThreadParent] = useState<string | null>(null);
   const [mentions, setMentions] = useState<MyMention[]>([]);
   const [mentionsOpen, setMentionsOpen] = useState(false);
-  const [forwardState, setForwardState] = useState<{ msg: Message; coords: { left: number; top: number } } | null>(null);
+  const [forwardState, setForwardState] = useState<{ msg: Message; coords: PopoverCoords } | null>(null);
+  const [newChannelOpen, setNewChannelOpen] = useState(false);
+  const [pickerCoords, setPickerCoords] = useState<PopoverCoords | null>(null);
   const [composerQuote, setComposerQuote] = useState<QuotedMessage | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
   // 휴대폰에서는 목록과 대화를 한 화면씩 본다 (링크로 채널을 지정해 들어오면 바로 대화)
@@ -335,11 +341,10 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
     toast.success(next ? '이 채널 알림을 껐습니다' : '이 채널 알림을 다시 받습니다');
   }
 
-  async function handleCreateChannel() {
-    const name = prompt('새 채널 이름 (예: 영업팀)');
-    if (!name) return;
+  async function handleCreateChannel(name: string) {
     const result = await createChannel(name);
     if (result?.error) { toast.error(result.error); return; }
+    setNewChannelOpen(false);
     await refreshChannels();
     if (result.id) openChannel(result.id);
   }
@@ -352,10 +357,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
   }
 
   function handleForwardClick(msg: Message, rect: DOMRect) {
-    const dropLeft = Math.max(8, Math.min(rect.left, window.innerWidth - 272));
-    const dropUp = rect.bottom + 360 > window.innerHeight;
-    const dropTop = dropUp ? Math.max(8, rect.top - 364) : rect.bottom + 4;
-    setForwardState({ msg, coords: { left: dropLeft, top: dropTop } });
+    setForwardState({ msg, coords: popoverCoords(rect) });
   }
 
   async function handleForwardPick(userId: string) {
@@ -382,201 +384,164 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
 
   return (
     <div className="relative -m-4 -mb-20 flex h-[calc(100dvh-3.5rem)] bg-white md:m-0 md:-mb-14 md:h-[calc(100vh-3rem)] md:rounded-2xl md:shadow-sm">
-      {/* 사이드바 */}
-      <aside className={cn('w-full flex-shrink-0 flex-col bg-[#f7f9fc] md:flex md:w-64 md:rounded-l-2xl md:border-r', mobileListOpen ? 'flex' : 'hidden')}>
-        {/* 상단: 멘션 알림 */}
-        <div className="relative flex items-center justify-between border-b px-3 h-11">
-          <span className="flex items-center gap-1.5 min-w-0">
-            <span className="text-sm font-bold text-gray-800">메시지</span>
+      {/* 대화 목록 */}
+      <aside className={cn('w-full flex-shrink-0 flex-col bg-[#f7f9fc] md:flex md:w-72 md:rounded-l-2xl md:border-r md:border-gray-100', mobileListOpen ? 'flex' : 'hidden')}>
+        <div className="flex h-14 flex-shrink-0 items-center justify-between pr-2 pl-4">
+          <h1 className="text-lg font-semibold tracking-tight text-gray-900">채팅</h1>
+          <div className="flex items-center">
             <MyStatusControl onChanged={loadPresence} />
             <PushToggle />
             <DndControl />
-          </span>
-          <button
-            onClick={() => setMentionsOpen((v) => !v)}
-            className={cn('relative p-1 rounded transition-colors', mentionsOpen ? 'bg-gray-200 text-gray-800' : 'text-gray-400 hover:text-gray-700')}
-            title="나를 멘션한 메시지"
-          >
-            <Bell size={16} />
-            {unreadMentions > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-semibold leading-none text-white">
-                {unreadMentions > 9 ? '9+' : unreadMentions}
-              </span>
-            )}
-          </button>
-          {mentionsOpen && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMentionsOpen((v) => !v)}
+                aria-expanded={mentionsOpen}
+                aria-label={unreadMentions > 0 ? `나를 언급한 글, 안 읽음 ${unreadMentions}개` : '나를 언급한 글'}
+                title="나를 언급한 글"
+                className={cn(ICON_BUTTON, 'relative', mentionsOpen && 'bg-[#e6ebf4] text-gray-900')}
+              >
+                <AtSign size={16} />
+                {unreadMentions > 0 && (
+                  <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] leading-none font-semibold text-white md:-top-1 md:-right-1">
+                    {unreadMentions > 9 ? '9+' : unreadMentions}
+                  </span>
+                )}
+              </button>
+              {mentionsOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setMentionsOpen(false)} />
+                  <div className="absolute top-full right-0 z-20 mt-1 w-80 max-w-[calc(100vw-1rem)] rounded-xl bg-white p-1.5 shadow-xl md:right-auto md:left-0">
+                    <p className="px-2.5 pt-1 pb-2 text-sm font-semibold text-gray-900">나를 언급한 글</p>
+                    <div className="max-h-96 overflow-y-auto">
+                      {mentions.length === 0 && <p className="px-2.5 py-3 text-[13px] text-gray-500">아직 없습니다</p>}
+                      {mentions.map((mn) => (
+                        <button
+                          key={mn.message_id}
+                          type="button"
+                          onClick={() => { if (mn.channel_id) openChannel(mn.channel_id); setMentionsOpen(false); }}
+                          className="flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[#f5f7fb]"
+                        >
+                          <span className={cn('mt-1.5 h-2 w-2 flex-shrink-0 rounded-full', mn.is_unread ? 'bg-blue-600' : 'bg-transparent')} />
+                          <span className="min-w-0 flex-1">
+                            <SourceLine author={mn.author_name} kind={mn.channel_kind} channel={mn.entity_label ?? mn.channel_name} at={dayjs(mn.created_at).format('MM.DD HH:mm')} />
+                            {mn.body && <span className={cn('mt-0.5 line-clamp-2 text-sm', mn.is_unread ? 'text-gray-900' : 'text-gray-600')}>{mn.body}</span>}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-shrink-0 px-3 pb-2">
+          <SearchInput value={searchQ} onChange={setSearchQ} placeholder="메시지 검색" className="w-full" />
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-2 pt-2 pb-4">
+          {/* 2자 이상 입력하면 목록 대신 검색 결과 */}
+          {searchResults !== null ? (
+            <div>
+              <p className="mb-1 px-2.5 text-[13px] text-gray-500">검색 결과 {searchResults.length}건</p>
+              {searchResults.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => { openChannel(r.channel_id); setSearchQ(''); }}
+                  className="block w-full rounded-lg px-2.5 py-2 text-left hover:bg-[#e9eef6]"
+                >
+                  <SourceLine author={r.author_name} kind={r.channel_kind} channel={r.channel_name} at={dayjs(r.created_at).format('MM.DD')} />
+                  <span className="mt-0.5 line-clamp-2 text-sm text-gray-800">{r.body}</span>
+                </button>
+              ))}
+              {searchResults.length === 0 && <p className="px-2.5 py-2 text-sm break-keep text-gray-500">다른 낱말로 찾아보세요.</p>}
+            </div>
+          ) : (
             <>
-              <div className="fixed inset-0 z-10" onClick={() => setMentionsOpen(false)} />
-              <div className="absolute right-2 top-10 z-20 w-72 md:right-auto md:left-2 rounded-lg border bg-white shadow-xl">
-                <div className="flex items-center gap-1.5 border-b px-3 py-2 text-xs font-semibold text-gray-600">
-                  <AtSignIcon size={13} /> 나를 멘션
-                </div>
-                <div className="max-h-80 overflow-y-auto">
-                  {mentions.length === 0 && <p className="px-3 py-4 text-xs text-gray-400">멘션이 없습니다</p>}
-                  {mentions.map((mn) => (
-                    <button
-                      key={mn.message_id}
-                      onClick={() => { if (mn.channel_id) openChannel(mn.channel_id); setMentionsOpen(false); }}
-                      className={cn('block w-full border-b px-3 py-2 text-left last:border-0 hover:bg-gray-50', mn.is_unread && 'bg-blue-50/50')}
-                    >
-                      <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
-                        {mn.channel_kind === 'dm' ? <User size={11} /> : <Hash size={11} />}
-                        <span className="truncate">{mn.channel_kind === 'dm' ? 'DM' : (mn.channel_name ?? '채널')}</span>
-                        <span>·</span>
-                        <span className="truncate">{mn.author_name ?? '사용자'}</span>
-                        <span className="ml-auto flex-shrink-0">{dayjs(mn.created_at).format('MM.DD HH:mm')}</span>
-                      </div>
-                      {mn.body && <p className="mt-0.5 line-clamp-2 text-sm text-gray-700">{mn.body}</p>}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <section>
+                <ListHeading title="채널" action="새 채널" onAction={() => setNewChannelOpen(true)} />
+                {publicChannels.map((c) => (
+                  <ChannelRow key={c.id} c={c} active={activeId === c.id} onClick={() => openChannel(c.id)} />
+                ))}
+                {publicChannels.length === 0 && <p className="px-2.5 py-2 text-[13px] text-gray-500">아직 채널이 없습니다</p>}
+              </section>
+
+              <section>
+                <ListHeading title="1:1 대화" action="새 1:1 대화" onAction={(rect) => setPickerCoords(popoverCoords(rect))} />
+                {dms.map((c) => (
+                  <ChannelRow
+                    key={c.id} c={c} active={activeId === c.id} onClick={() => openChannel(c.id)}
+                    badge={c.partner_id ? presence[c.partner_id] : null}
+                    online={c.partner_id ? onlineIds.has(c.partner_id) : false}
+                  />
+                ))}
+                {dms.length === 0 && <p className="px-2.5 py-2 text-[13px] text-gray-500">아직 나눈 대화가 없습니다</p>}
+              </section>
             </>
           )}
         </div>
-        {/* 메시지 검색 */}
-        <div className="border-b p-2">
-          <div className="flex items-center gap-1.5 rounded-md border bg-white px-2 py-1.5">
-            <SearchIcon size={13} className="flex-shrink-0 text-gray-400" />
-            <input
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              placeholder="메시지 검색"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
-            />
-            {searchQ && (
-              <button onClick={() => setSearchQ('')} className="flex-shrink-0 text-gray-400 hover:text-gray-700">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-2 space-y-4">
-          {/* 검색 결과 (2자 이상 입력 시 채널 목록 대신 표시) */}
-          {searchResults !== null && (
-            <div>
-              <p className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                검색 결과 {searchResults.length}
-              </p>
-              <div className="space-y-0.5">
-                {searchResults.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => { openChannel(r.channel_id); setSearchQ(''); }}
-                    className="block w-full rounded px-2 py-1.5 text-left hover:bg-gray-200"
-                  >
-                    <span className="flex items-center gap-1 text-[11px] text-gray-400">
-                      {r.channel_kind === 'dm' ? <User size={11} /> : <Hash size={11} />}
-                      <span className="truncate">{r.channel_kind === 'dm' ? 'DM' : (r.channel_name ?? '채널')}</span>
-                      <span>·</span>
-                      <span className="truncate">{r.author_name ?? '사용자'}</span>
-                      <span className="ml-auto flex-shrink-0">{dayjs(r.created_at).format('MM.DD')}</span>
-                    </span>
-                    <span className="mt-0.5 line-clamp-2 text-sm text-gray-700">{r.body}</span>
-                  </button>
-                ))}
-                {searchResults.length === 0 && <p className="px-2 py-3 text-xs text-gray-400">결과 없음</p>}
-              </div>
-            </div>
-          )}
-          {searchResults === null && (<>
-          {/* 채널 */}
-          <div>
-            <div className="flex items-center justify-between px-2 mb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">채널</span>
-              <button onClick={handleCreateChannel} className="p-0.5 text-gray-400 hover:text-gray-700" title="채널 추가">
-                <Plus size={14} />
-              </button>
-            </div>
-            <div className="space-y-0.5">
-              {publicChannels.map((c) => (
-                <ChannelRow key={c.id} c={c} active={activeId === c.id} onClick={() => openChannel(c.id)} icon={<Hash size={14} className="flex-shrink-0 opacity-60" />} />
-              ))}
-              {publicChannels.length === 0 && <p className="px-2 py-2 text-xs text-gray-400">채널 없음</p>}
-            </div>
-          </div>
-
-          {/* 다이렉트 메시지 */}
-          <div>
-            <div className="flex items-center justify-between px-2 mb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">다이렉트 메시지</span>
-              <MemberPicker onPick={handleStartDM} presence={presence} />
-            </div>
-            <div className="space-y-0.5">
-              {dms.map((c) => (
-                <ChannelRow
-                  key={c.id} c={c} active={activeId === c.id} onClick={() => openChannel(c.id)}
-                  icon={<User size={14} className="flex-shrink-0 opacity-60" />}
-                  badge={c.partner_id ? presence[c.partner_id] : null}
-                  online={c.partner_id ? onlineIds.has(c.partner_id) : false}
-                />
-              ))}
-              {dms.length === 0 && <p className="px-2 py-2 text-xs text-gray-400">대화 없음</p>}
-            </div>
-          </div>
-          </>)}
-        </div>
       </aside>
 
-      {/* 메시지 영역 */}
+      {/* 대화 */}
       <section className={cn('min-w-0 flex-1 flex-col md:flex', mobileListOpen ? 'hidden' : 'flex')}>
-        <div className="flex items-center gap-1.5 px-4 h-12 border-b">
+        <div className="flex h-14 flex-shrink-0 items-center gap-2 border-b border-gray-100 pr-2 pl-4">
           <button
             type="button"
             onClick={() => setMobileListOpen(true)}
             aria-label="대화 목록으로"
-            className="-ml-3 flex h-11 w-11 items-center justify-center text-gray-600 md:hidden"
+            className="-ml-3 flex h-11 w-9 flex-shrink-0 items-center justify-center text-gray-600 md:hidden"
           >
             <ArrowLeft size={18} />
           </button>
-          {active?.kind === 'dm' ? <User size={16} className="text-gray-400" /> : <Hash size={16} className="text-gray-400" />}
-          <span className="font-semibold text-gray-900">{active ? channelLabel(active) : '채널 선택'}</span>
-          {active?.kind === 'dm' && active.partner_id && (
-            <>
-              {onlineIds.has(active.partner_id) && (
-                <span className="h-2 w-2 rounded-full bg-emerald-500" title="온라인" />
-              )}
-              <PresenceBadge info={presence[active.partner_id]} />
-            </>
-          )}
-          {active && (
+          {active?.kind === 'dm'
+            ? <ChatAvatar name={channelLabel(active)} size="sm" online={!!active.partner_id && onlineIds.has(active.partner_id)} />
+            : <Hash size={16} className="flex-shrink-0 text-gray-500" />}
+          <h2 className="truncate font-semibold text-gray-900">{active ? channelLabel(active) : '채널 선택'}</h2>
+          {active?.kind === 'dm' && active.partner_id && <PresenceBadge info={presence[active.partner_id]} />}
+          <div className="ml-auto flex flex-shrink-0 items-center">
+            {active && (
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-pressed={!!active.muted}
+                aria-label="이 대화 알림 끄기"
+                title={active.muted ? '이 대화 알림 켜기' : '이 대화 알림 끄기'}
+                className={cn(ICON_BUTTON, active.muted && 'text-amber-700 hover:text-amber-800')}
+              >
+                {active.muted ? <BellOff size={16} /> : <Bell size={16} />}
+              </button>
+            )}
             <button
-              onClick={handleToggleMute}
-              className={cn('ml-auto p-1.5 rounded transition-colors', active.muted ? 'text-violet-600 hover:text-violet-700' : 'text-gray-400 hover:text-gray-700')}
-              title={active.muted ? '이 채널 알림 꺼짐 — 클릭해서 켜기' : '이 채널 알림 끄기'}
+              type="button"
+              onClick={() => { setContextOpen((v) => !v); setThreadParent(null); }}
+              aria-pressed={contextOpen}
+              aria-label="언급된 항목"
+              title="언급된 항목"
+              className={cn(ICON_BUTTON, contextOpen && 'bg-[#eaf0fb] text-[#17305f]')}
             >
-              {active.muted ? <BellOff size={15} /> : <Bell size={15} />}
+              <PanelRight size={16} />
             </button>
-          )}
-          <button
-            onClick={() => { setContextOpen((v) => !v); setThreadParent(null); }}
-            className={cn('p-1.5 rounded transition-colors', !active && 'ml-auto', contextOpen ? 'bg-primary text-white' : 'text-gray-400 hover:text-gray-700')}
-            title="이 대화의 맥락"
-          >
-            <PanelRight size={15} />
-          </button>
+          </div>
         </div>
 
-        <div ref={scrollRef} onScroll={handleScroll} className={cn('space-y-3 overflow-y-auto px-4 py-3', activeId ? 'flex-1' : 'hidden')}>
-          {hasMore && (
-            <p className="py-1 text-center text-[11px] text-gray-300">↑ 위로 스크롤하면 이전 메시지를 불러옵니다</p>
-          )}
-          {topLevel.map((m) => (
-            <MessageItem
-              key={m.id}
-              m={m}
-              meId={meId}
-              meName={meName}
-              onReact={handleReact}
-              onOpenThread={() => { setThreadParent(m.id); setContextOpen(false); }}
-              onJump={jump}
-              onForward={active?.kind === 'channel' ? handleForwardClick : undefined}
-              replyCount={replyCount(m.id)}
-              presence={authorPresence(m)}
-            />
-          ))}
+        <div ref={scrollRef} onScroll={handleScroll} className={cn('overflow-y-auto px-4 pb-3', activeId ? 'flex-1' : 'hidden')}>
+          {hasMore && <p className="py-2 text-center text-[13px] text-gray-500">위로 올리면 이전 메시지를 불러옵니다</p>}
+          <MessageList
+            messages={topLevel}
+            meId={meId}
+            meName={meName}
+            presence={presence}
+            replyCount={replyCount}
+            onReact={handleReact}
+            onJump={jump}
+            onOpenThread={(id) => { setThreadParent(id); setContextOpen(false); }}
+            onForward={active?.kind === 'channel' ? handleForwardClick : undefined}
+          />
           {topLevel.length === 0 && activeId && (
-            <EmptyState title="아직 메시지가 없습니다" description="첫 메시지를 남겨보세요." />
+            <EmptyState className="h-full" title="아직 메시지가 없습니다" description="첫 메시지를 남겨보세요." />
           )}
         </div>
 
@@ -587,73 +552,74 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
             description="왼쪽 목록에서 채널을 고르거나, 채널 옆 + 버튼으로 새로 만들 수 있습니다."
           />
         )}
-        {typingNames.length > 0 && (
-          <p className="px-4 pb-0.5 text-[11px] text-gray-400">
-            {typingNames.join(', ')} 입력 중<span className="animate-pulse">…</span>
-          </p>
-        )}
         {activeId && (
-          <Composer
-            channelId={activeId}
-            placeholder={active?.kind === 'dm' ? `${channelLabel(active)} 에게 메시지…` : `#${active ? channelLabel(active) : ''} 에 메시지…`}
-            onSend={(body, mentions, attachments) => handleSend(body, mentions, attachments, null)}
-            quotedMessage={composerQuote}
-            onDismissQuote={() => setComposerQuote(null)}
-            onTyping={sendTyping}
-          />
+          <>
+            <p aria-live="polite" className="h-5 flex-shrink-0 truncate px-4 text-xs text-gray-500">
+              {typingNames.length > 0 && `${typingNames.join(', ')} 님이 입력 중...`}
+            </p>
+            <Composer
+              channelId={activeId}
+              placeholder={active?.kind === 'dm' ? `${channelLabel(active)} 님에게 보내기` : `#${active ? channelLabel(active) : ''}에 보내기`}
+              onSend={(body, mentions, attachments) => handleSend(body, mentions, attachments, null)}
+              quotedMessage={composerQuote}
+              onDismissQuote={() => setComposerQuote(null)}
+              onTyping={sendTyping}
+            />
+          </>
         )}
       </section>
 
-      {/* DM 전달 멤버 피커 */}
+      {newChannelOpen && <NewChannelDialog onCreate={handleCreateChannel} onClose={() => setNewChannelOpen(false)} />}
+      {pickerCoords && (
+        <MemberPopover
+          title="누구와 대화할까요?"
+          coords={pickerCoords}
+          presence={presence}
+          onPick={(userId) => { setPickerCoords(null); handleStartDM(userId); }}
+          onClose={() => setPickerCoords(null)}
+        />
+      )}
       {forwardState && (
-        <ForwardMemberPicker
+        <MemberPopover
+          title="누구에게 전달할까요?"
           coords={forwardState.coords}
+          presence={presence}
           onPick={handleForwardPick}
           onClose={() => setForwardState(null)}
-          presence={presence}
         />
       )}
 
-      {/* 맥락 패널 */}
-      {contextOpen && !threadMsg && (
-        <ContextPanel
-          messages={messages}
-          onClose={() => setContextOpen(false)}
-        />
-      )}
+      {contextOpen && !threadMsg && <ContextPanel messages={messages} onClose={() => setContextOpen(false)} />}
 
-      {/* 스레드 패널 — 폭 0↔384px 트랜지션으로 슬라이드 열림/닫힘 (사이드바/본문은 그대로 고정) */}
+      {/* 답글 — 폭 0에서 384px로 늘어나며 열린다 (목록과 본문은 그대로) */}
       <aside
         className={cn(
-          'flex-shrink-0 overflow-hidden bg-white flex flex-col transition-[width] duration-200 ease-out',
-          threadMsg ? 'absolute inset-0 z-30 w-full md:static md:w-96 md:border-l' : 'w-0 border-l-0',
-          'md:rounded-r-2xl',
+          'flex flex-shrink-0 flex-col overflow-hidden bg-white transition-[width] duration-200 ease-out md:rounded-r-2xl',
+          threadMsg ? 'absolute inset-0 z-30 w-full md:static md:w-96 md:border-l md:border-gray-100' : 'w-0',
         )}
       >
         {threadMsg && (
           <>
-            <div className="flex w-full md:w-96 items-center justify-between px-4 h-12 border-b flex-shrink-0">
-              <span className="text-sm font-semibold text-gray-700">스레드</span>
-              <button onClick={() => setThreadParent(null)} className="p-1 text-gray-400 hover:text-gray-700">
+            <div className="flex h-14 w-full flex-shrink-0 items-center justify-between border-b border-gray-100 pr-2 pl-4 md:w-96">
+              <h2 className="font-semibold text-gray-900">답글</h2>
+              <button type="button" onClick={() => setThreadParent(null)} aria-label="답글 닫기" className={ICON_BUTTON}>
                 <X size={16} />
               </button>
             </div>
-            <div className="w-full md:w-96 flex-1 overflow-y-auto px-4 py-3 space-y-3">
-              <MessageItem m={threadMsg} meId={meId} meName={meName} onReact={handleReact} onJump={jump} presence={authorPresence(threadMsg)} />
+            <div className="w-full flex-1 overflow-y-auto px-4 py-2 md:w-96">
+              <MessageItem m={threadMsg} meId={meId} meName={meName} onReact={handleReact} onJump={jump} presence={authorPresence(threadMsg)} withDate />
               {threadReplies.length > 0 && (
-                <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                  <span>{threadReplies.length}개 답글</span>
-                  <div className="h-px flex-1 bg-gray-100" />
+                <div className="flex items-center gap-3 pt-3 pb-1 text-[13px] text-gray-500">
+                  답글 {threadReplies.length}개
+                  <span className="h-px flex-1 bg-gray-100" />
                 </div>
               )}
               {threadReplies.map((r) => (
-                <div key={r.id} className="pl-3 border-l-2 border-gray-100">
-                  <MessageItem m={r} meId={meId} meName={meName} onReact={handleReact} onJump={jump} presence={authorPresence(r)} />
-                </div>
+                <MessageItem key={r.id} m={r} meId={meId} meName={meName} onReact={handleReact} onJump={jump} presence={authorPresence(r)} withDate />
               ))}
             </div>
-            <div className="w-full md:w-96 flex-shrink-0">
-              <Composer channelId={activeId!} placeholder="답글 남기기…" onSend={(body, mentions, attachments) => handleSend(body, mentions, attachments, threadMsg.id)} onTyping={sendTyping} />
+            <div className="w-full flex-shrink-0 md:w-96">
+              <Composer channelId={activeId!} placeholder="답글 남기기" onSend={(body, mentions, attachments) => handleSend(body, mentions, attachments, threadMsg.id)} onTyping={sendTyping} />
             </div>
           </>
         )}
@@ -662,191 +628,55 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
   );
 }
 
-// ─── DM 전달용 멤버 피커 (portal, fixed 좌표) ───
-function ForwardMemberPicker({ coords, onPick, onClose, presence }: {
-  coords: { left: number; top: number };
-  onPick: (userId: string) => void;
-  onClose: () => void;
-  presence: PresenceMap;
-}) {
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [q, setQ] = useState('');
+/** 글이 어디서 온 것인지 — 쓴 사람, 채널, 시각 */
+function SourceLine({ author, kind, channel, at }: { author: string | null; kind: string | null; channel: string | null; at: string }) {
+  return (
+    <span className="flex items-baseline gap-1.5 text-[13px] text-gray-500">
+      <span className="flex-shrink-0 font-medium text-gray-800">{author ?? '사용자'}</span>
+      <span className="truncate">{kind === 'dm' ? '1:1 대화' : `#${channel ?? '채널'}`}</span>
+      <span className="ml-auto flex-shrink-0 text-xs tabular-nums">{at}</span>
+    </span>
+  );
+}
 
-  useEffect(() => {
-    getWorkspaceMembers().then((m) => { setMembers(m as Member[]); setLoaded(true); });
-  }, []);
-
-  const ql = q.trim().toLowerCase();
-  const filtered = ql
-    ? members.filter((m) =>
-        m.name.toLowerCase().includes(ql) ||
-        m.email.toLowerCase().includes(ql) ||
-        (m.department ?? '').toLowerCase().includes(ql))
-    : members;
-
-  if (typeof document === 'undefined') return null;
-  return createPortal(
-    <>
-      <div className="fixed inset-0 z-[60]" onClick={onClose} />
-      <div
-        className="fixed z-[61] w-64 rounded-lg border bg-white py-1 shadow-xl"
-        style={{ left: coords.left, top: coords.top }}
-      >
-        <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold text-gray-400">DM으로 전달할 멤버 선택</p>
-        <div className="px-2 pb-1.5">
-          <input
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="이름·소속 검색…"
-            className="w-full rounded-md border px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-gray-400"
-          />
-        </div>
-        <div className="max-h-60 overflow-y-auto">
-          {filtered.map((m) => (
-            <button
-              key={m.user_id}
-              onClick={() => onPick(m.user_id)}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-100"
-            >
-              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-medium text-blue-600">
-                {m.name.slice(0, 1)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <span className="truncate text-sm text-gray-800">{m.name}</span>
-                  <PresenceBadge info={presence[m.user_id]} />
-                </span>
-                <span className="block truncate text-[11px] text-gray-400">{m.department ?? '소속 없음'}</span>
-              </span>
-            </button>
-          ))}
-          {loaded && filtered.length === 0 && (
-            <p className="px-3 py-2 text-xs text-gray-400">{q ? '검색 결과 없음' : '전달할 멤버가 없습니다'}</p>
-          )}
-          {!loaded && <p className="px-3 py-2 text-xs text-gray-400">불러오는 중…</p>}
-        </div>
-      </div>
-    </>,
-    document.body,
+function ListHeading({ title, action, onAction }: { title: string; action: string; onAction: (rect: DOMRect) => void }) {
+  return (
+    <div className="mb-0.5 flex items-center justify-between pl-2.5">
+      <h2 className="text-[13px] font-medium text-gray-500">{title}</h2>
+      <button type="button" onClick={(e) => onAction(e.currentTarget.getBoundingClientRect())} aria-label={action} title={action} className={ICON_BUTTON}>
+        <Plus size={16} />
+      </button>
+    </div>
   );
 }
 
 // ─── 채널/DM 한 줄 ───
-function ChannelRow({ c, active, onClick, icon, badge, online }: {
-  c: Channel; active: boolean; onClick: () => void; icon: React.ReactNode; badge?: PresenceInfo | null; online?: boolean;
+function ChannelRow({ c, active, onClick, badge, online }: {
+  c: Channel; active: boolean; onClick: () => void; badge?: PresenceInfo | null; online?: boolean;
 }) {
   const unread = c.unread ?? 0;
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-current={active || undefined}
       className={cn(
-        'flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-sm transition-colors',
-        active ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-200',
+        'flex h-11 w-full items-center gap-2 rounded-lg px-2.5 text-sm transition-colors md:h-9',
+        active ? 'md:bg-primary md:text-white' : 'text-gray-700 hover:bg-[#e9eef6]',
         !active && unread > 0 && 'font-semibold text-gray-900',
       )}
     >
-      {icon}
-      <span className="truncate flex-1 text-left">{channelLabel(c)}</span>
-      {online && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-500" title="온라인" />}
+      {c.kind === 'dm'
+        ? <ChatAvatar name={channelLabel(c)} size="sm" online={online} />
+        : <span className="flex w-6 flex-shrink-0 justify-center"><Hash size={15} className="opacity-70" /></span>}
+      <span className="flex-1 truncate text-left">{channelLabel(c)}</span>
+      {c.muted && <BellOff size={13} aria-label="알림 꺼짐" className="flex-shrink-0 opacity-60" />}
       {badge && <PresenceBadge info={badge} />}
       {!active && unread > 0 && (
-        <span className="flex-shrink-0 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+        <span className="flex h-5 min-w-5 flex-shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold text-white tabular-nums">
           {unread > 99 ? '99+' : unread}
         </span>
       )}
     </button>
   );
 }
-
-// ─── DM 시작용 멤버 피커 (검색 + 소속 표시) ───
-// 드롭다운은 사이드바 overflow에 짤리지 않도록 portal로 body에 fixed 렌더.
-function MemberPicker({ onPick, presence }: { onPick: (userId: string) => void; presence: PresenceMap }) {
-  const [open, setOpen] = useState(false);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [q, setQ] = useState('');
-  const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
-  const btnRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open || loaded) return;
-    getWorkspaceMembers().then((m) => { setMembers(m as Member[]); setLoaded(true); });
-  }, [open, loaded]);
-
-  function toggle() {
-    if (!open) {
-      const r = btnRef.current?.getBoundingClientRect();
-      if (r) {
-        const left = Math.max(8, Math.min(r.left, window.innerWidth - 264));
-        const dropUp = r.bottom + 340 > window.innerHeight;
-        const top = dropUp ? Math.max(8, r.top - 344) : r.bottom + 4;
-        setCoords({ left, top });
-      }
-    }
-    setOpen((v) => !v);
-  }
-
-  const ql = q.trim().toLowerCase();
-  const filtered = ql
-    ? members.filter((m) =>
-        m.name.toLowerCase().includes(ql) ||
-        m.email.toLowerCase().includes(ql) ||
-        (m.department ?? '').toLowerCase().includes(ql))
-    : members;
-
-  return (
-    <>
-      <button ref={btnRef} onClick={toggle} className="p-0.5 text-gray-400 hover:text-gray-700" title="새 메시지">
-        <Plus size={14} />
-      </button>
-      {open && typeof document !== 'undefined' && createPortal(
-        <>
-          <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
-          <div
-            className="fixed z-[61] w-64 rounded-lg border bg-white py-1 shadow-xl"
-            style={{ left: coords.left, top: coords.top }}
-          >
-            <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold text-gray-400">멤버 선택</p>
-            <div className="px-2 pb-1.5">
-              <input
-                autoFocus
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="이름·소속 검색…"
-                className="w-full rounded-md border px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-gray-400"
-              />
-            </div>
-            <div className="max-h-60 overflow-y-auto">
-              {filtered.map((m) => (
-                <button
-                  key={m.user_id}
-                  onClick={() => { onPick(m.user_id); setOpen(false); }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-100"
-                >
-                  <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-gray-200 text-[11px] font-medium text-gray-600">
-                    {m.name.slice(0, 1)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span className="truncate text-sm text-gray-800">{m.name}</span>
-                      <PresenceBadge info={presence[m.user_id]} />
-                    </span>
-                    <span className="block truncate text-[11px] text-gray-400">{m.department ?? '소속 없음'}</span>
-                  </span>
-                </button>
-              ))}
-              {loaded && filtered.length === 0 && (
-                <p className="px-3 py-2 text-xs text-gray-400">{q ? '검색 결과 없음' : '다른 멤버가 없습니다'}</p>
-              )}
-              {!loaded && <p className="px-3 py-2 text-xs text-gray-400">불러오는 중…</p>}
-            </div>
-          </div>
-        </>,
-        document.body,
-      )}
-    </>
-  );
-}
-

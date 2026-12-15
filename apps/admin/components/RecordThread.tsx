@@ -17,7 +17,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
-import { Hash, User } from 'lucide-react';
 import { useModuleEnabled } from '@/components/ModulesProvider';
 import { createClient } from '@/lib/supabase/client';
 import { entityHref } from '@/lib/entityLink';
@@ -135,13 +134,13 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
       {/* 통합 타임라인: 이 레코드 전용 스레드 + 다른 채널에서의 언급을 하나로 */}
       <div className="rounded-lg border bg-white">
         <div ref={timelineRef} className="max-h-96 overflow-y-auto px-4 py-3">
-          {!isLoaded && <p className="py-2 text-sm text-gray-500">불러오는 중…</p>}
+          {!isLoaded && <p className="py-2 text-sm text-gray-500">불러오는 중...</p>}
           {isLoaded && timeline.length === 0 && (
             <p className="py-2 text-sm text-gray-500">
               아직 대화가 없습니다. 담당자를 @멘션하면 알림이 갑니다.
             </p>
           )}
-          <div className="space-y-2.5">
+          <div className="space-y-1">
             {timeline.map((item) => item.kind === 'own' ? (
               <MessageItem
                 key={item.message.id}
@@ -150,22 +149,21 @@ export default function RecordThread({ entityType, entityId, entityLabel, classN
                 meName={me.name}
                 onReact={handleReact}
                 onJump={jump}
+                withDate
               />
             ) : (
               // 역링크 항목 — 다른 채널 대화의 일부라 맥락이 없으므로 얇은 카드 + 채널 태그로 구분
               <button
                 key={`bl-${item.mention.message_id}`}
                 onClick={() => item.mention.channel_id && router.push(`/chat?channel=${item.mention.channel_id}`)}
-                className="block w-full rounded-md border border-dashed bg-gray-50/60 px-3 py-2 text-left transition-colors hover:bg-gray-100"
+                className="my-1 block w-full rounded-lg bg-[#f5f7fb] px-3 py-2 text-left transition-colors hover:bg-[#e9eef6]"
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
-                  {item.mention.channel_kind === 'dm' ? <User size={11} /> : <Hash size={11} />}
-                  <span className="truncate font-medium">{item.mention.channel_kind === 'dm' ? 'DM' : (item.mention.channel_name ?? '채널')}</span>
-                  <span>·</span>
-                  <span className="truncate">{item.mention.author_name ?? '사용자'}</span>
-                  <span className="ml-auto flex-shrink-0">{dayjs(item.mention.created_at).format('MM.DD HH:mm')}</span>
+                <div className="flex items-baseline gap-1.5 text-[13px] text-gray-500">
+                  <span className="flex-shrink-0 font-medium text-gray-800">{item.mention.author_name ?? '사용자'}</span>
+                  <span className="truncate">{item.mention.channel_kind === 'dm' ? '1:1 대화' : `#${item.mention.channel_name ?? '채널'}`}에서 언급</span>
+                  <span className="ml-auto flex-shrink-0 text-xs tabular-nums">{dayjs(item.mention.created_at).format('MM.DD HH:mm')}</span>
                 </div>
-                {item.mention.body && <p className="mt-0.5 line-clamp-2 text-sm text-gray-600">{item.mention.body}</p>}
+                {item.mention.body && <p className="mt-0.5 line-clamp-2 text-sm text-gray-700">{item.mention.body}</p>}
               </button>
             ))}
           </div>

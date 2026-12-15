@@ -32,34 +32,38 @@ export default function DndControl() {
     <div className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className={cn('p-1 rounded transition-colors', active ? 'text-violet-600 hover:text-violet-700' : 'text-gray-400 hover:text-gray-700')}
+        className={cn('flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-[#e6ebf4] md:h-8 md:w-8', active ? 'text-amber-700' : 'text-gray-500 hover:text-gray-900')}
+        aria-label={active ? '알림 일시중지 중' : '알림 일시중지'}
+        aria-expanded={open}
         title={active ? `알림 일시중지 중 (${dayjs(until).format('HH:mm')}까지)` : '알림 일시중지'}
       >
-        <MoonStar size={15} />
+        <MoonStar size={16} />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-7 z-20 w-44 rounded-lg border bg-white py-1 shadow-xl">
-            <p className="px-3 py-1.5 text-[11px] font-semibold text-gray-400">알림 일시중지</p>
+          <div className="absolute top-full right-0 z-20 mt-1 w-48 rounded-xl bg-white p-1.5 shadow-xl">
+            <p className="px-2.5 py-1.5 text-[13px] text-gray-500">
+              {active ? `${dayjs(until).format('HH:mm')}까지 알림을 받지 않습니다` : '얼마 동안 알림을 끌까요?'}
+            </p>
             <button
               onClick={() => apply(dayjs().add(1, 'hour').toISOString(), '1시간 동안 알림을 끕니다')}
-              className="block w-full px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-100"
+              className="flex h-11 w-full items-center rounded-md px-2.5 text-left text-sm text-gray-800 hover:bg-[#f5f7fb] sm:h-9"
             >
               1시간
             </button>
             <button
               onClick={() => apply(dayjs().endOf('day').toISOString(), '오늘 하루 알림을 끕니다')}
-              className="block w-full px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-100"
+              className="flex h-11 w-full items-center rounded-md px-2.5 text-left text-sm text-gray-800 hover:bg-[#f5f7fb] sm:h-9"
             >
               오늘 하루
             </button>
             {active && (
               <button
                 onClick={() => apply(null, '알림을 다시 받습니다')}
-                className="block w-full border-t px-3 py-1.5 text-left text-sm font-medium text-violet-600 hover:bg-gray-100"
+                className="flex h-11 w-full items-center rounded-md px-2.5 text-left text-sm font-medium text-blue-700 hover:bg-[#f5f7fb] sm:h-9"
               >
-                일시중지 해제
+                지금부터 다시 받기
               </button>
             )}
           </div>

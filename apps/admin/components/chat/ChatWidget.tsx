@@ -10,12 +10,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { MessageCircle, X, Maximize2, ChevronDown, Hash, User } from 'lucide-react';
+import { MessageCircle, X, Maximize2, ChevronDown, Hash } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { useModuleEnabled } from '@/components/ModulesProvider';
 import { useChatWidget } from '@/lib/chatWidgetStore';
 import { MessageItem, Composer, type Message } from '@/components/chat/ChatParts';
+import MessageList from '@/components/chat/MessageList';
+import ChatAvatar from '@/components/chat/ChatAvatar';
+import EmptyState from '@/components/EmptyState';
 import { entityHref } from '@/lib/entityLink';
 import {
   getChannels, getMessagesPage, getMessageById, sendMessage, markChannelRead, toggleReaction,
@@ -27,6 +30,8 @@ import { getPresenceMap, type PresenceMap } from '@/actions/presence';
 
 interface Ch { id: string; name: string; kind: string; partner_id?: string | null; partner_name?: string | null; unread?: number }
 const chLabel = (c: Ch | undefined | null) => (!c ? '' : c.kind === 'dm' ? (c.partner_name ?? '다이렉트 메시지') : c.name);
+
+const ICON_BUTTON = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-[#e6ebf4] hover:text-gray-900 sm:h-8 sm:w-8';
 
 export default function ChatWidget() {
   const chatEnabled = useModuleEnabled('chat');
@@ -192,28 +197,30 @@ export default function ChatWidget() {
     <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2">
       {/* 미니 패널 */}
       {open && (
-        <div className="flex h-[70vh] max-h-[560px] max-w-[95vw] flex-row overflow-hidden rounded-xl border bg-white shadow-2xl">
+        <div className="flex h-[70vh] max-h-[600px] max-w-[calc(100vw-2rem)] flex-row overflow-hidden rounded-2xl bg-white shadow-2xl">
           {/* 메인 채팅 컬럼 — /chat과 동일하게 왼쪽. 스레드 열리면 이 컬럼이 왼쪽으로 밀리며 확장 */}
-          <div className="flex w-[min(92vw,380px)] flex-shrink-0 flex-col overflow-hidden">
+          <div className={cn('w-[min(calc(100vw-2rem),380px)] flex-shrink-0 flex-col overflow-hidden sm:flex', threadMsg ? 'hidden' : 'flex')}>
             {/* 헤더 */}
-            <div className="relative flex h-12 flex-shrink-0 items-center gap-2 border-b bg-gray-50 px-3">
+            <div className="relative flex h-14 flex-shrink-0 items-center gap-1 bg-[#f7f9fc] px-2">
               <button
                 onClick={() => setSwitcherOpen((v) => !v)}
-                className="flex min-w-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-gray-200"
+                type="button"
+                aria-expanded={switcherOpen}
+                className="flex h-11 min-w-0 items-center gap-1.5 rounded-lg px-2 hover:bg-[#e6ebf4] sm:h-9"
               >
-                {active?.kind === 'dm' ? <User size={14} className="text-gray-400" /> : <Hash size={14} className="text-gray-400" />}
-                <span className="truncate text-sm font-semibold text-gray-800">{active ? chLabel(active) : '채널 선택'}</span>
+                {active?.kind === 'dm' ? <ChatAvatar name={chLabel(active)} size="sm" /> : <Hash size={15} className="flex-shrink-0 text-gray-500" />}
+                <span className="truncate text-sm font-semibold text-gray-900">{active ? chLabel(active) : '채널 선택'}</span>
                 {active?.kind === 'dm' && active.partner_id && (
                   <PresenceBadge info={presence[active.partner_id]} />
                 )}
-                <ChevronDown size={13} className="text-gray-400 flex-shrink-0" />
+                <ChevronDown size={15} className="flex-shrink-0 text-gray-500" />
               </button>
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ml-auto flex flex-shrink-0 items-center">
                 <MyStatusControl onChanged={() => getPresenceMap().then(setPresence).catch(() => {})} />
-                <button onClick={() => router.push(activeId ? `/chat?channel=${activeId}` : '/chat')} className="p-1.5 text-gray-400 hover:text-gray-700" title="전체 화면">
+                <button onClick={() => router.push(activeId ? `/chat?channel=${activeId}` : '/chat')} className={ICON_BUTTON} aria-label="전체 화면으로 보기" title="전체 화면으로 보기">
                   <Maximize2 size={15} />
                 </button>
-                <button onClick={closeWidget} className="p-1.5 text-gray-400 hover:text-gray-700" title="닫기">
+                <button onClick={closeWidget} className={ICON_BUTTON} aria-label="채팅 닫기" title="닫기">
                   <X size={16} />
                 </button>
               </div>
@@ -222,50 +229,54 @@ export default function ChatWidget() {
               {switcherOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setSwitcherOpen(false)} />
-                  <div className="absolute left-2 top-12 z-20 max-h-72 w-60 overflow-y-auto rounded-lg border bg-white py-1 shadow-xl">
+                  <div className="absolute top-13 left-2 z-20 max-h-80 w-64 overflow-y-auto rounded-xl bg-white p-1.5 shadow-xl">
                     {channels.map((c) => (
                       <button
                         key={c.id}
                         onClick={() => { setActiveId(c.id); setSwitcherOpen(false); }}
-                        className={cn('flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-sm hover:bg-gray-100', activeId === c.id && 'bg-gray-100 font-semibold')}
+                        className={cn('flex h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-gray-800 hover:bg-[#f5f7fb] sm:h-9', activeId === c.id && 'bg-[#eaf0fb] font-semibold text-[#17305f]')}
                       >
-                        {c.kind === 'dm' ? <User size={13} className="text-gray-400" /> : <Hash size={13} className="text-gray-400" />}
+                        {c.kind === 'dm'
+                          ? <ChatAvatar name={chLabel(c)} size="sm" />
+                          : <span className="flex w-6 flex-shrink-0 justify-center"><Hash size={15} className="text-gray-500" /></span>}
                         <span className="truncate flex-1">{chLabel(c)}</span>
                         {c.kind === 'dm' && c.partner_id && <PresenceBadge info={presence[c.partner_id]} />}
                         {(c.unread ?? 0) > 0 && activeId !== c.id && (
-                          <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-semibold text-white">{c.unread}</span>
+                          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold text-white tabular-nums">{c.unread}</span>
                         )}
                       </button>
                     ))}
-                    {channels.length === 0 && <p className="px-3 py-3 text-xs text-gray-400">채널 없음</p>}
+                    {channels.length === 0 && <p className="px-2 py-3 text-[13px] text-gray-500">아직 채널이 없습니다</p>}
                   </div>
                 </>
               )}
             </div>
 
             {/* 최상위 메시지 목록 — 항상 이 컬럼에 유지, 답글 누르면 오른쪽에 패널이 열림 */}
-            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
-              {topLevel.map((m) => (
-                <MessageItem
-                  key={m.id}
-                  m={m}
-                  meId={me.id}
-                  meName={me.name}
-                  onReact={handleReact}
-                  onJump={jump}
-                  onOpenThread={() => setThreadParent(m.id)}
-                  replyCount={replyCount(m.id)}
-                  presence={authorPresence(m)}
+            <div className="flex-1 overflow-y-auto px-3 pb-2">
+              <MessageList
+                messages={topLevel}
+                meId={me.id}
+                meName={me.name}
+                presence={presence}
+                replyCount={replyCount}
+                onReact={handleReact}
+                onJump={jump}
+                onOpenThread={setThreadParent}
+              />
+              {topLevel.length === 0 && (
+                <EmptyState
+                  className="h-full"
+                  title={activeId ? '아직 메시지가 없습니다' : '채널을 골라 주세요'}
+                  description={activeId ? '첫 메시지를 남겨보세요.' : '위쪽 이름을 누르면 대화 목록이 열립니다.'}
                 />
-              ))}
-              {topLevel.length === 0 && activeId && <p className="pt-6 text-center text-sm text-gray-400">첫 메시지를 남겨보세요.</p>}
-              {!activeId && <p className="pt-6 text-center text-sm text-gray-400">채널을 선택하세요.</p>}
+              )}
               <div ref={bottomRef} />
             </div>
 
             {/* 작성 */}
             {activeId && (
-              <Composer channelId={activeId} placeholder={`${chLabel(active)} 에 메시지…`} onSend={handleSend} />
+              <Composer channelId={activeId} placeholder={active?.kind === 'dm' ? `${chLabel(active)} 님에게 보내기` : `#${chLabel(active)}에 보내기`} onSend={handleSend} />
             )}
           </div>
 
@@ -273,34 +284,32 @@ export default function ChatWidget() {
           <div
             className={cn(
               'flex flex-shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-out',
-              threadMsg ? 'w-80 border-l' : 'w-0 border-l-0',
+              threadMsg ? 'w-[min(calc(100vw-2rem),380px)] sm:w-80 sm:border-l sm:border-gray-100' : 'w-0',
             )}
           >
             {threadMsg && (
               <>
-                <div className="flex h-12 flex-shrink-0 items-center gap-2 border-b bg-gray-50 px-3">
-                  <span className="whitespace-nowrap text-sm font-semibold text-gray-800">답글</span>
-                  <button onClick={() => setThreadParent(null)} className="ml-auto flex-shrink-0 p-1.5 text-gray-400 hover:text-gray-700" title="스레드 닫기">
+                <div className="flex h-14 flex-shrink-0 items-center bg-[#f7f9fc] pr-2 pl-4">
+                  <span className="text-sm font-semibold whitespace-nowrap text-gray-900">답글</span>
+                  <button onClick={() => setThreadParent(null)} className={cn(ICON_BUTTON, 'ml-auto')} aria-label="답글 닫기" title="답글 닫기">
                     <X size={16} />
                   </button>
                 </div>
-                <div className="w-80 flex-1 overflow-y-auto px-3 py-3 space-y-3">
-                  <MessageItem m={threadMsg} meId={me.id} meName={me.name} onReact={handleReact} onJump={jump} presence={authorPresence(threadMsg)} />
+                <div className="flex-1 overflow-y-auto px-3 py-2 sm:w-80">
+                  <MessageItem m={threadMsg} meId={me.id} meName={me.name} onReact={handleReact} onJump={jump} presence={authorPresence(threadMsg)} withDate />
                   {threadReplies.length > 0 && (
-                    <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                      <span>{threadReplies.length}개 답글</span>
-                      <div className="h-px flex-1 bg-gray-100" />
+                    <div className="flex items-center gap-3 pt-3 pb-1 text-[13px] text-gray-500">
+                      답글 {threadReplies.length}개
+                      <span className="h-px flex-1 bg-gray-100" />
                     </div>
                   )}
                   {threadReplies.map((r) => (
-                    <div key={r.id} className="border-l-2 border-gray-100 pl-3">
-                      <MessageItem m={r} meId={me.id} meName={me.name} onReact={handleReact} onJump={jump} presence={authorPresence(r)} />
-                    </div>
+                    <MessageItem key={r.id} m={r} meId={me.id} meName={me.name} onReact={handleReact} onJump={jump} presence={authorPresence(r)} withDate />
                   ))}
                   <div ref={threadBottomRef} />
                 </div>
-                <div className="w-80 flex-shrink-0">
-                  <Composer channelId={activeId!} placeholder="답글 남기기…" onSend={handleThreadSend} />
+                <div className="flex-shrink-0 sm:w-80">
+                  <Composer channelId={activeId!} placeholder="답글 남기기" onSend={handleThreadSend} />
                 </div>
               </>
             )}
@@ -312,11 +321,12 @@ export default function ChatWidget() {
       <button
         onClick={() => (open ? closeWidget() : openWidget())}
         className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-transform hover:scale-105"
+        aria-label={open ? '채팅 닫기' : '채팅 열기'}
         title="채팅"
       >
         {open ? <ChevronDown size={20} /> : <MessageCircle size={20} />}
         {!open && unreadMentions > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs leading-none font-semibold text-white ring-2 ring-white">
             {unreadMentions > 9 ? '9+' : unreadMentions}
           </span>
         )}

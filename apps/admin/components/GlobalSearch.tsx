@@ -9,7 +9,7 @@ import { Command } from 'cmdk';
 import { Search, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { entityChipClass } from '@/lib/entityLink';
+import { ENTITY_CHIP } from '@/lib/entityLink';
 import { globalSearch, type GlobalSearchResult } from '@/actions/search';
 import { useGlobalSearch } from '@/lib/globalSearchStore';
 
@@ -117,7 +117,7 @@ export default function GlobalSearch() {
                     onSelect={() => select(r)}
                     className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-gray-700 aria-selected:bg-gray-100"
                   >
-                    <span className={cn('flex-shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium', entityChipClass(r.entityType))}>
+                    <span className={cn('flex-shrink-0 rounded px-1.5 py-0.5 text-xs font-medium', ENTITY_CHIP)}>
                       {r.typeLabel}
                     </span>
                     <span className="truncate">{r.label}</span>

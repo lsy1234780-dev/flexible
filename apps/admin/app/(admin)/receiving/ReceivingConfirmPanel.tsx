@@ -3,15 +3,17 @@
 import { useState, useTransition, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
-  X, Loader2, Plus, Trash2, CheckCircle2, ChevronDown, ChevronUp,
+  X, Loader2, Plus, Trash2, ChevronDown,
 } from 'lucide-react';
 import {
   getReceivingOrderDetail, confirmReceivingOrder,
 } from '@/actions/receiving';
-import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import WarehouseLocationPicker from '@/components/WarehouseLocationPicker';
 import dayjs from 'dayjs';
 import { confirmDialog } from '@/lib/confirmDialog';
+import { cn } from '@/lib/utils';
 
 // ── 타입 ──
 
@@ -85,7 +87,7 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
           });
         setItemForms(forms);
         if (forms.length > 0) setExpandedItem(forms[0].receiving_item_id);
-      } catch (err) {
+      } catch {
         toast.error('입고지시서 조회 실패');
       } finally {
         if (!cancelled) setLoading(false);
@@ -237,10 +239,10 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
 
   if (loading) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center">
+      <div className="fixed inset-0 z-50 bg-[#0b1733]/45 flex items-center justify-center">
         <div className="bg-white rounded-2xl p-8">
-          <Loader2 size={24} className="animate-spin text-gray-400 mx-auto" />
-          <p className="text-sm text-gray-500 mt-2">로딩 중...</p>
+          <Loader2 size={24} className="mx-auto animate-spin text-blue-700" />
+          <p className="mt-2 text-sm text-gray-600">불러오는 중...</p>
         </div>
       </div>
     );
@@ -248,35 +250,33 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
 
   if (!order) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center">
+      <div className="fixed inset-0 z-50 bg-[#0b1733]/45 flex items-center justify-center">
         <div className="bg-white rounded-2xl p-8">
-          <p className="text-sm text-red-500">입고지시서를 찾을 수 없습니다</p>
-          <button onClick={onClose} className="mt-3 text-sm text-gray-500 hover:text-gray-700">닫기</button>
+          <p className="text-sm text-gray-900">입고지시서를 찾을 수 없습니다</p>
+          <Button variant="outline" className="mt-4 h-11 w-full sm:h-9" onClick={onClose}>닫기</Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/30 flex items-end sm:items-center justify-center">
-      <div className="bg-white w-full max-w-2xl max-h-[90vh] rounded-t-2xl sm:rounded-2xl flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-[#0b1733]/45 flex items-end sm:items-center justify-center">
+      <div role="dialog" aria-modal="true" aria-label="입고 확정" className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         {/* 헤더 */}
-        <div className="flex items-center justify-between px-6 py-4 border-b shrink-0">
-          <div>
-            <h2 className="font-bold text-gray-900">
-              입고 확정: {order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'}
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              시리얼 입력 + LOT 지정 → 확정 시 재고 반영
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-tight text-gray-900">입고 확정</h2>
+            <p className="mt-0.5 text-[13px] break-keep text-gray-500">
+              {order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'}. LOT과 시리얼을 확인하고 확정하면 재고에 반영됩니다.
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-            <X size={20} />
-          </button>
+          <Button variant="ghost" size="icon" aria-label="닫기" className="h-11 w-11 shrink-0 text-gray-500 sm:h-8 sm:w-8" onClick={onClose}>
+            <X size={18} />
+          </Button>
         </div>
 
         {/* 본문 */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
           {itemForms.length === 0 ? (
             <p className="text-sm text-gray-500 text-center py-8">입고된 항목이 없습니다</p>
           ) : (
@@ -286,91 +286,68 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
               const serialOk = serials.length === form.receivedQty;
               const serialOver = serials.length > form.receivedQty;
               const serialNone = serials.length === 0;
-              const serialColor = serialOk
-                ? 'bg-green-100 text-green-700'
-                : serialOver
-                  ? 'bg-amber-100 text-amber-700'
-                  : serialNone
-                    ? 'bg-gray-100 text-gray-500'
-                    : 'bg-red-100 text-red-700';
+              const serialVariant = serialOk ? 'success' as const : serialNone ? 'secondary' as const : 'warning' as const;
               const lotTotal = form.lots.reduce((s, l) => s + l.quantity, 0);
               const lotOk = lotTotal === form.receivedQty && form.lots.every((l) => l.manufactured_at);
 
               return (
-                <div key={form.receiving_item_id} className="border rounded-xl overflow-hidden">
+                <div key={form.receiving_item_id} className="overflow-hidden rounded-xl border border-gray-200">
                   {/* 항목 헤더 */}
                   <button
                     type="button"
+                    aria-expanded={isExpanded}
                     onClick={() => setExpandedItem(isExpanded ? null : form.receiving_item_id)}
-                    className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition-colors"
+                    className="flex min-h-11 w-full items-center justify-between gap-3 bg-[#f7f9fc] px-4 py-3 text-left hover:bg-[#eef2f9]"
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="font-medium text-gray-900">{form.productName}</span>
-                      <span className="text-sm text-gray-500">입고: {form.receivedQty}개</span>
-                      {serialOk && lotOk && (
-                        <CheckCircle2 size={16} className="text-green-500" />
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {serialOver ? (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className={`text-xs px-2 py-0.5 rounded-full cursor-help ${serialColor}`}>
-                              시리얼 {serials.length}/{form.receivedQty} (초과)
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="bottom">
-                            입고 수량만큼만 적용되며 초과된 시리얼은 무시됩니다
-                          </TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${serialColor}`}>
-                          시리얼 {serials.length}/{form.receivedQty}
-                          {serialNone && ' (미입력)'}
-                        </span>
-                      )}
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${lotOk ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                        LOT {form.lots.length}건
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold break-keep text-gray-900">{form.productName}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-[13px] text-gray-600 tabular-nums">{form.receivedQty}개 입고</span>
+                        <Badge variant={serialVariant}>
+                          시리얼 {serials.length}/{form.receivedQty}{serialNone && ' 미입력'}{serialOver && ' 초과'}
+                        </Badge>
+                        <Badge variant={lotOk ? 'success' : 'warning'}>LOT {form.lots.length}건</Badge>
                       </span>
-                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                    </div>
+                    </span>
+                    <ChevronDown size={18} className={cn('shrink-0 text-gray-500 transition-transform', isExpanded && 'rotate-180')} />
                   </button>
 
                   {/* 확장 폼 */}
                   {isExpanded && (
-                    <div className="px-4 py-4 space-y-4">
+                    <div className="space-y-5 px-4 py-4">
                       {/* LOT 그룹 */}
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <label className="text-sm font-medium text-gray-700">LOT 그룹</label>
+                          <p className="text-sm font-medium text-gray-900">LOT (제조일별 수량)</p>
                           <button
                             type="button"
                             onClick={() => addLot(form.receiving_item_id)}
-                            className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
+                            className="flex min-h-11 items-center gap-1 text-[13px] font-medium text-blue-700 hover:underline sm:min-h-8"
                           >
-                            <Plus size={12} /> 그룹 추가
+                            <Plus size={14} /> LOT 나누기
                           </button>
                         </div>
                         <div className="space-y-2">
                           {form.lots.map((lot, lotIdx) => (
-                            <div key={lotIdx} className="flex items-center gap-2">
+                            <div key={lotIdx} className="flex flex-wrap items-center gap-2">
                               <input
                                 type="number"
                                 min={1}
                                 value={lot.quantity}
                                 onChange={(e) => updateLotQty(form.receiving_item_id, lotIdx, parseInt(e.target.value, 10) || 1)}
-                                className="w-20 border rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-gray-900"
-                                placeholder="수량"
+                                aria-label="LOT 수량"
+                                className="h-11 rounded-md border border-input bg-white px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:h-9 w-20 text-right"
                               />
-                              <span className="text-xs text-gray-400">개</span>
+                              <span className="text-sm text-gray-600">개</span>
                               <input
                                 type="date"
                                 value={lot.manufactured_at}
                                 onChange={(e) => updateLotDate(form.receiving_item_id, lotIdx, e.target.value)}
-                                className="flex-1 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
+                                aria-label="제조일"
+                                className="h-11 rounded-md border border-input bg-white px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:h-9 min-w-0 flex-1"
                               />
                               {lot.manufactured_at && (
-                                <span className="text-xs text-gray-400 font-mono whitespace-nowrap">
+                                <span className="text-[13px] whitespace-nowrap text-gray-600 tabular-nums">
                                   LOT-{dayjs(lot.manufactured_at).format('YYMMDD')}
                                 </span>
                               )}
@@ -378,17 +355,18 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
                                 <button
                                   type="button"
                                   onClick={() => removeLot(form.receiving_item_id, lotIdx)}
-                                  className="text-red-400 hover:text-red-600 shrink-0"
+                                  aria-label="이 LOT 빼기"
+                                  className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8"
                                 >
-                                  <Trash2 size={14} />
+                                  <Trash2 size={16} />
                                 </button>
                               )}
                             </div>
                           ))}
                         </div>
                         {lotTotal !== form.receivedQty && (
-                          <p className="text-xs text-red-500 mt-1">
-                            LOT 수량 합: {lotTotal} (필요: {form.receivedQty})
+                          <p className="mt-2 text-[13px] text-red-700">
+                            LOT 수량을 더하면 {lotTotal}개입니다. {form.receivedQty}개가 되어야 합니다.
                           </p>
                         )}
                       </div>
@@ -396,23 +374,22 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
                       {/* 시리얼 입력 */}
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <label className="text-sm font-medium text-gray-700">
-                            제조사 시리얼 (줄바꿈 구분)
+                          <label htmlFor={`serial-${form.receiving_item_id}`} className="text-sm font-medium text-gray-900">
+                            제조사 시리얼 <span className="font-normal text-gray-500">한 줄에 하나씩</span>
                           </label>
-                          <span className={`text-xs font-medium ${
-                            serialOk ? 'text-green-600' : serialOver ? 'text-amber-600' : serialNone ? 'text-gray-400' : 'text-red-600'
-                          }`}>
-                            {serials.length} / {form.receivedQty}
-                            {serialOver && ` (+${serials.length - form.receivedQty} 초과)`}
+                          <span className={cn('text-[13px] tabular-nums', serialOk ? 'text-emerald-700' : serialNone ? 'text-gray-500' : 'text-amber-800')}>
+                            {form.receivedQty}개 중 {serials.length}개
                           </span>
                         </div>
                         <textarea
+                          id={`serial-${form.receiving_item_id}`}
                           value={form.serialText}
                           onChange={(e) => updateSerialText(form.receiving_item_id, e.target.value)}
-                          placeholder={`시리얼 번호를 한 줄에 하나씩 입력하세요\n예:\nSN-001\nSN-002\nSN-003`}
+                          placeholder={`SN-001\nSN-002\nSN-003`}
                           rows={Math.min(8, Math.max(3, form.receivedQty))}
-                          className="w-full border rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-gray-900 resize-y"
+                          className="w-full resize-y rounded-md border border-input bg-white px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                         />
+                        {serialOver && <p className="mt-1 text-[13px] text-amber-800">입고 수량만큼만 쓰이고, 넘친 시리얼은 무시됩니다.</p>}
                       </div>
                     </div>
                   )}
@@ -423,7 +400,7 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
         </div>
 
         {/* 하단 옵션 + 버튼 */}
-        <div className="px-6 py-4 border-t shrink-0 bg-gray-50 rounded-b-2xl space-y-3">
+        <div className="shrink-0 space-y-3 border-t border-gray-100 bg-[#f7f9fc] px-5 py-4 sm:px-6">
           <WarehouseLocationPicker
             warehouseId={warehouseId}
             locationId={locationId}
@@ -432,39 +409,23 @@ export default function ReceivingConfirmPanel({ orderId, onClose, onConfirmed }:
             horizontal
             compact
           />
-          <div className="flex items-center justify-between">
-          <div className="flex flex-col gap-1">
-            <p className="text-xs text-gray-500">
-              {itemForms.length}개 상품 / 총 {itemForms.reduce((s, f) => s + f.receivedQty, 0)}개
-            </p>
-            <label className="flex items-center gap-2 cursor-pointer">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-gray-700 sm:min-h-9">
               <input
                 type="checkbox"
                 checked={generateUnitBarcode}
                 onChange={(e) => setGenerateUnitBarcode(e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-gray-300 accent-gray-900"
+                className="h-4 w-4 accent-primary"
               />
-              <span className="text-xs text-gray-600">개별 바코드 생성</span>
+              낱개마다 바코드 만들기
             </label>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
-            >
-              취소
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={isPending}
-              className="flex items-center gap-2 px-6 py-2 bg-green-600 text-white text-sm font-bold rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
-            >
-              {isPending && <Loader2 size={14} className="animate-spin" />}
-              확정
-            </button>
-          </div>
+            <div className="flex items-center gap-2">
+              <span className="mr-1 text-[13px] text-gray-600 tabular-nums">
+                {itemForms.length}종 {itemForms.reduce((s, f) => s + f.receivedQty, 0)}개
+              </span>
+              <Button variant="outline" className="h-11 bg-white sm:h-9" onClick={onClose}>취소</Button>
+              <Button className="h-11 sm:h-9" onClick={handleConfirm} disabled={isPending}>{isPending ? '처리 중...' : '확정'}</Button>
+            </div>
           </div>
         </div>
       </div>

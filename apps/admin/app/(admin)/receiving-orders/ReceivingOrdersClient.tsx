@@ -1,24 +1,25 @@
 'use client';
 
-import { useState, useMemo, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, Trash2, Plus, X, Loader2 } from 'lucide-react';
+import { type ColumnDef } from '@tanstack/react-table';
+import dayjs from 'dayjs';
+import { Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { toast } from 'sonner';
-import { createReceivingOrder, deleteReceivingOrder } from '@/actions/receiving';
-import dayjs from 'dayjs';
+import { DataTable } from '@/components/ui/data-table';
+import HeroCounts from '@/components/HeroCounts';
+import HeroPanel from '@/components/HeroPanel';
+import SearchInput from '@/components/SearchInput';
+import { deleteReceivingOrder } from '@/actions/receiving';
 import { confirmDialog } from '@/lib/confirmDialog';
-import { Segmented } from '@/components/ui/segmented';
-
-interface ReceivingItem {
-  id: string;
-  product_id: string;
-  expected_quantity: number;
-  received_quantity: number;
-  products: { name: string; barcode: string } | null;
-}
+import { cn } from '@/lib/utils';
+import CreateReceivingOrderPanel, { type ReceivableProduct } from './CreateReceivingOrderPanel';
+import {
+  getReceivingProgress, getReceivingTitle, RECEIVING_STATUSES, RECEIVING_STATUS_LABEL, RECEIVING_STATUS_VARIANT, toReceivingStatus,
+  type ReceivingStatus,
+} from './receivingStatus';
 
 interface ReceivingOrder {
   id: string;
@@ -27,112 +28,62 @@ interface ReceivingOrder {
   memo: string | null;
   created_at: string;
   completed_at: string | null;
-  confirmed_at?: string | null;
-  receiving_items: ReceivingItem[];
-}
-
-interface Product {
-  id: string;
-  name: string;
-  barcode: string;
-  base_stock: number;
-}
-
-interface NewItem {
-  product_id: string;
-  expected_quantity: number;
+  receiving_items: {
+    id: string;
+    product_id: string;
+    expected_quantity: number;
+    received_quantity: number;
+    products: { name: string; barcode: string } | null;
+  }[];
 }
 
 interface Props {
   orders: ReceivingOrder[];
-  products: Product[];
+  products: ReceivableProduct[];
 }
 
-type StatusFilter = 'all' | 'pending' | 'in_progress' | 'awaiting_confirmation' | 'completed' | 'cancelled';
+function itemSummary(order: ReceivingOrder): string {
+  const [first, ...rest] = order.receiving_items;
+  if (!first) return '품목 없음';
+  return `${first.products?.name ?? '이름 없는 제품'}${rest.length > 0 ? ` 외 ${rest.length}종` : ''}`;
+}
 
-const statusConfig: Record<string, { label: string; variant: 'outline' | 'default' | 'secondary' | 'destructive' }> = {
-  pending: { label: '대기', variant: 'outline' },
-  in_progress: { label: '진행중', variant: 'default' },
-  awaiting_confirmation: { label: '확인대기', variant: 'secondary' },
-  completed: { label: '완료', variant: 'secondary' },
-  cancelled: { label: '취소', variant: 'destructive' },
-};
+function ProgressCell({ order }: { order: ReceivingOrder }) {
+  const { expected, received, percent } = getReceivingProgress(order.receiving_items);
+  return (
+    <div className="flex items-center gap-3">
+      <span aria-hidden className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-gray-100">
+        <span className={cn('block h-full rounded-full', percent >= 100 ? 'bg-emerald-600' : 'bg-blue-600')} style={{ width: `${percent}%` }} />
+      </span>
+      <span className="text-[13px] text-gray-600 tabular-nums">{expected.toLocaleString()}개 중 {received.toLocaleString()}개</span>
+    </div>
+  );
+}
+
+function StatusBadge({ order }: { order: ReceivingOrder }) {
+  const status = toReceivingStatus(order.status);
+  return <Badge variant={RECEIVING_STATUS_VARIANT[status]}>{RECEIVING_STATUS_LABEL[status]}</Badge>;
+}
 
 export default function ReceivingOrdersClient({ orders, products }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-
-  // 생성 폼 상태
+  const [statusFilter, setStatusFilter] = useState<ReceivingStatus | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [title, setTitle] = useState('');
-  const [memo, setMemo] = useState('');
-  const [newItems, setNewItems] = useState<NewItem[]>([]);
-  const [selectedProductId, setSelectedProductId] = useState('');
 
-  const filteredOrders = useMemo(() => {
-    let result = orders;
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter((o) =>
-        (o.title ?? '').toLowerCase().includes(q) ||
-        o.receiving_items.some((i) => i.products?.name.toLowerCase().includes(q)),
-      );
-    }
-    if (statusFilter !== 'all') {
-      result = result.filter((o) => o.status === statusFilter);
-    }
-    return result;
-  }, [orders, search, statusFilter]);
+  const q = search.toLowerCase();
+  const filteredOrders = orders.filter((o) => (
+    (!q || (o.title ?? '').toLowerCase().includes(q) || o.receiving_items.some((i) => i.products?.name.toLowerCase().includes(q)))
+    && (!statusFilter || o.status === statusFilter)
+  ));
 
-  const emptyMessage = search || statusFilter !== 'all'
-    ? '조건에 맞는 입고지시서가 없습니다'
-    : '입고지시서가 없습니다';
-
-  function addItem() {
-    if (!selectedProductId) return;
-    if (newItems.some((i) => i.product_id === selectedProductId)) {
-      toast.error('이미 추가된 제품입니다');
-      return;
-    }
-    setNewItems((prev) => [...prev, { product_id: selectedProductId, expected_quantity: 1 }]);
-    setSelectedProductId('');
-  }
-
-  function removeItem(productId: string) {
-    setNewItems((prev) => prev.filter((i) => i.product_id !== productId));
-  }
-
-  function updateItemQty(productId: string, qty: number) {
-    setNewItems((prev) =>
-      prev.map((i) =>
-        i.product_id === productId ? { ...i, expected_quantity: Math.max(1, qty) } : i,
-      ),
-    );
-  }
-
-  function resetForm() {
-    setTitle('');
-    setMemo('');
-    setNewItems([]);
-    setSelectedProductId('');
-    setShowCreate(false);
-  }
-
-  function handleCreate() {
-    if (!title.trim()) { toast.error('제목을 입력하세요'); return; }
-    if (newItems.length === 0) { toast.error('입고 항목을 추가하세요'); return; }
-    startTransition(async () => {
-      const items = newItems.map((i) => ({
-        product_id: i.product_id,
-        expected_quantity: i.expected_quantity,
-      }));
-      const result = await createReceivingOrder(title, items, memo);
-      if (result.error) toast.error(result.error);
-      else { toast.success('입고지시서 생성 완료'); resetForm(); router.refresh(); }
-    });
-  }
+  // 아직 받는 중인 지시서에서 덜 들어온 수량
+  const remaining = orders
+    .filter((o) => o.status === 'pending' || o.status === 'in_progress')
+    .flatMap((o) => o.receiving_items)
+    .reduce((sum, i) => sum + Math.max(0, i.expected_quantity - i.received_quantity), 0);
+  const awaiting = orders.filter((o) => o.status === 'awaiting_confirmation').length;
 
   // 삭제/취소 — 확정 완료건은 재고까지 복원되므로 상태에 맞춰 경고 문구를 다르게 보여준다.
   async function handleDelete(order: ReceivingOrder) {
@@ -148,247 +99,107 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
     });
   }
 
-  const productMap = new Map(products.map((p) => [p.id, p]));
+  function renderDelete(order: ReceivingOrder) {
+    const label = order.status === 'completed' ? '취소 (재고 복원)' : '삭제';
+    return (
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-11 w-11 shrink-0 text-gray-500 hover:bg-red-50 hover:text-red-700 sm:h-8 sm:w-8"
+        aria-label={`${getReceivingTitle(order)} ${label}`}
+        title={label}
+        disabled={isPending}
+        onClick={(e) => { e.stopPropagation(); handleDelete(order); }}
+      >
+        <Trash2 size={16} />
+      </Button>
+    );
+  }
+
+  const columns: ColumnDef<ReceivingOrder, unknown>[] = [
+    {
+      id: 'title',
+      accessorFn: getReceivingTitle,
+      header: '입고지시서',
+      cell: ({ row }) => <span className="font-medium text-gray-900">{getReceivingTitle(row.original)}</span>,
+    },
+    {
+      id: 'items',
+      header: '품목',
+      enableSorting: false,
+      cell: ({ row }) => <span className="block max-w-72 truncate text-gray-600">{itemSummary(row.original)}</span>,
+    },
+    {
+      id: 'progress',
+      accessorFn: (o) => getReceivingProgress(o.receiving_items).percent,
+      header: '받은 수량',
+      cell: ({ row }) => <ProgressCell order={row.original} />,
+    },
+    { accessorKey: 'status', header: '상태', cell: ({ row }) => <StatusBadge order={row.original} /> },
+    {
+      accessorKey: 'created_at',
+      header: '등록일',
+      cell: ({ row }) => <span className="text-gray-600 tabular-nums">{dayjs(row.original.created_at).format('YYYY.MM.DD')}</span>,
+    },
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">삭제</span>,
+      size: 56,
+      enableSorting: false,
+      cell: ({ row }) => <div className="text-right">{renderDelete(row.original)}</div>,
+    },
+  ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">입고 작업</h1>
-        <Button size="sm" onClick={() => setShowCreate(true)}>
-          <Plus size={16} className="mr-1" />
-          새 입고지시서
+        <Button className="h-11 sm:h-9" onClick={() => setShowCreate(true)}>
+          <Plus size={16} /> 새 입고지시서
         </Button>
       </div>
 
-      {/* 생성 폼 */}
-      {showCreate && (
-        <div className="bg-white border rounded-xl p-5 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-gray-900">새 입고지시서 작성</h2>
-            <button onClick={resetForm} className="text-gray-400 hover:text-gray-600">
-              <X size={18} />
-            </button>
-          </div>
+      {showCreate && <CreateReceivingOrderPanel products={products} onClose={() => setShowCreate(false)} />}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">제목 *</label>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="예: 3월 2차 입고"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">메모</label>
-              <Input
-                value={memo}
-                onChange={(e) => setMemo(e.target.value)}
-                placeholder="비고 사항"
-              />
-            </div>
-          </div>
-
-          {/* 제품 추가 */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">입고 품목</label>
-            <div className="flex gap-2">
-              <select
-                value={selectedProductId}
-                onChange={(e) => setSelectedProductId(e.target.value)}
-                className="flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-              >
-                <option value="">제품 선택...</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.barcode})
-                  </option>
-                ))}
-              </select>
-              <Button
-                variant="outline"
-                onClick={addItem}
-                disabled={!selectedProductId}
-              >
-                추가
-              </Button>
-            </div>
-          </div>
-
-          {/* 추가된 항목 목록 */}
-          {newItems.length > 0 && (
-            <div className="border rounded-lg overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="text-left px-4 py-2 font-medium text-gray-600">제품</th>
-                    <th className="text-left px-4 py-2 font-medium text-gray-600">바코드</th>
-                    <th className="text-center px-4 py-2 font-medium text-gray-600 w-32">수량</th>
-                    <th className="w-12" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {newItems.map((item) => {
-                    const product = productMap.get(item.product_id);
-                    return (
-                      <tr key={item.product_id}>
-                        <td className="px-4 py-2 font-medium">{product?.name ?? '-'}</td>
-                        <td className="px-4 py-2 text-gray-500 font-mono text-xs">{product?.barcode ?? '-'}</td>
-                        <td className="px-4 py-2 text-center">
-                          <input
-                            type="number"
-                            min={1}
-                            value={item.expected_quantity}
-                            onChange={(e) => updateItemQty(item.product_id, parseInt(e.target.value, 10) || 1)}
-                            className="w-20 border rounded px-2 py-1 text-center text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                          />
-                        </td>
-                        <td className="px-4 py-2 text-center">
-                          <button onClick={() => removeItem(item.product_id)} className="text-red-400 hover:text-red-600">
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={resetForm}>
-              취소
-            </Button>
-            <Button onClick={handleCreate} disabled={isPending}>
-              {isPending && <Loader2 size={14} className="animate-spin mr-1" />}
-              생성
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* 검색 및 필터 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 sm:flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="제목 또는 제품명 검색"
-            className="h-9 pl-9"
-          />
-        </div>
-        <Segmented
+      <HeroPanel
+        label="앞으로 들어올 수량"
+        headline={`${remaining.toLocaleString()}개`}
+        note={awaiting > 0 ? `${awaiting}건은 다 받았고 확정만 하면 재고에 반영됩니다` : '확정을 기다리는 건은 없습니다'}
+      >
+        <HeroCounts
           label="입고 상태"
           value={statusFilter}
-          onChange={setStatusFilter}
-          options={[['all', '전체'], ['pending', '대기'], ['in_progress', '진행'], ['awaiting_confirmation', '확인'], ['completed', '완료'], ['cancelled', '취소']]}
+          onSelect={(next) => setStatusFilter(next === statusFilter ? null : next)}
+          items={RECEIVING_STATUSES.map((key) => ({ key, label: RECEIVING_STATUS_LABEL[key], count: orders.filter((o) => o.status === key).length }))}
         />
+      </HeroPanel>
+
+      <div className="flex items-center gap-2">
+        <SearchInput value={search} onChange={setSearch} placeholder="제목 또는 제품명 검색" className="flex-1" />
+        {statusFilter && <Button variant="ghost" className="h-11 shrink-0 text-blue-700 sm:h-9" onClick={() => setStatusFilter(null)}>전체 보기</Button>}
       </div>
 
-      {/* 카드 목록 */}
-      {filteredOrders.length === 0 ? (
-        <div className="rounded-lg border bg-white p-8 text-center text-sm text-gray-400">
-          {emptyMessage}
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredOrders.map((order) => {
-            const cfg = statusConfig[order.status] ?? statusConfig.pending;
-            const totalExpected = order.receiving_items.reduce((s, i) => s + i.expected_quantity, 0);
-            const totalReceived = order.receiving_items.reduce((s, i) => s + i.received_quantity, 0);
-            const pct = totalExpected > 0 ? Math.round((totalReceived / totalExpected) * 100) : 0;
-            const title = order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고';
-            const itemCount = order.receiving_items.length;
-            const totalItems = order.receiving_items.reduce((s, i) => s + i.expected_quantity, 0);
-
-            return (
-              <div
-                key={order.id}
-                onClick={() => router.push(`/receiving-orders/${order.id}`)}
-                className="rounded-lg border bg-white p-4 space-y-3 cursor-pointer hover:shadow-md transition-shadow"
-              >
-                {/* 헤더: 제목 + 상태 + 삭제 */}
-                <div className="flex items-start justify-between">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-gray-900 truncate">{title}</h3>
-                      <Badge variant={cfg.variant} className="shrink-0">{cfg.label}</Badge>
-                    </div>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      {dayjs(order.created_at).format('YYYY.MM.DD HH:mm')}
-                    </p>
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(order);
-                    }}
-                    disabled={isPending}
-                    className="p-1 text-gray-300 hover:text-red-500 transition-colors shrink-0 disabled:opacity-40"
-                    title={order.status === 'completed' ? '취소 (재고 복원)' : '삭제'}
-                  >
-                    <Trash2 size={16} />
-                  </button>
+      <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+        <DataTable
+          columns={columns}
+          data={filteredOrders}
+          onRowClick={(o) => router.push(`/receiving-orders/${o.id}`)}
+          emptyMessage={search || statusFilter ? '조건에 맞는 입고지시서가 없습니다' : '입고지시서가 없습니다'}
+          renderCard={(order) => (
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium text-gray-900">{getReceivingTitle(order)}</span>
+                  <StatusBadge order={order} />
                 </div>
-
-                {/* 요약 */}
-                <p className="text-sm text-gray-500">
-                  {itemCount}종 / {totalItems}개
-                </p>
-
-                {/* 진행률 바 */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-sm">
-                    <div className="w-full bg-gray-100 rounded-full h-1.5">
-                      <div
-                        className="bg-primary h-1.5 rounded-full transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-gray-500 ml-2 shrink-0 tabular-nums">
-                      {totalReceived}/{totalExpected} ({pct}%)
-                    </span>
-                  </div>
-                </div>
-
-                {/* 품목 테이블 */}
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-xs text-gray-400 border-b">
-                      <th className="text-left py-1 font-medium">제품</th>
-                      <th className="text-left py-1 font-medium">바코드</th>
-                      <th className="text-center py-1 font-medium">지시</th>
-                      <th className="text-center py-1 font-medium">입고</th>
-                      <th className="text-center py-1 font-medium">상태</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {order.receiving_items.map((item) => {
-                      const done = item.received_quantity >= item.expected_quantity;
-                      return (
-                        <tr key={item.id} className="border-b last:border-b-0">
-                          <td className="py-1.5 text-gray-900">{item.products?.name ?? '-'}</td>
-                          <td className="py-1.5 text-gray-600 font-mono text-xs">{item.products?.barcode ?? '-'}</td>
-                          <td className="py-1.5 text-center text-gray-600">{item.expected_quantity}</td>
-                          <td className="py-1.5 text-center text-gray-900 font-medium">{item.received_quantity}</td>
-                          <td className="py-1.5 text-center text-xs">
-                            {done
-                              ? <span className="text-green-600">완료</span>
-                              : <span className="text-gray-400">미완료</span>
-                            }
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <p className="mt-1 mb-2 truncate text-[13px] text-gray-500">{itemSummary(order)}</p>
+                <ProgressCell order={order} />
               </div>
-            );
-          })}
-        </div>
-      )}
+              {renderDelete(order)}
+            </div>
+          )}
+        />
+      </div>
     </div>
   );
 }

@@ -2,20 +2,21 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import dayjs from 'dayjs';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  Trash2, CheckCircle2, AlertTriangle, PackageCheck,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { deleteReceivingOrder, receiveItems } from '@/actions/receiving';
+import { Button } from '@/components/ui/button';
+import DetailHeader from '@/components/DetailHeader';
+import HeroPanel from '@/components/HeroPanel';
+import Panel from '@/components/Panel';
 import RecordThread from '@/components/RecordThread';
 import ShareToChat from '@/components/ShareToChat';
-import ReceivingConfirmPanel from '../../receiving/ReceivingConfirmPanel';
-import dayjs from 'dayjs';
+import { deleteReceivingOrder, receiveItems } from '@/actions/receiving';
 import { confirmDialog } from '@/lib/confirmDialog';
-import DetailHeader from '@/components/DetailHeader';
+import { cn } from '@/lib/utils';
+import ReceivingConfirmPanel from '../../receiving/ReceivingConfirmPanel';
+import { getReceivingProgress, getReceivingTitle, RECEIVING_STATUS_LABEL, RECEIVING_STATUS_VARIANT, toReceivingStatus } from '../receivingStatus';
 
 interface ReceivingItem {
   id: string;
@@ -39,13 +40,13 @@ interface Props {
   order: ReceivingOrder;
 }
 
-const statusConfig: Record<string, { label: string; variant: 'outline' | 'default' | 'secondary' | 'destructive' }> = {
-  pending: { label: '대기', variant: 'outline' },
-  in_progress: { label: '진행중', variant: 'default' },
-  awaiting_confirmation: { label: '확인 대기', variant: 'secondary' },
-  completed: { label: '완료', variant: 'secondary' },
-  cancelled: { label: '취소', variant: 'destructive' },
-};
+/** 덜 받음, 딱 맞음, 더 받음을 글과 색으로 같이 알려준다 */
+function ItemState({ item }: { item: ReceivingItem }) {
+  const gap = item.received_quantity - item.expected_quantity;
+  if (gap > 0) return <Badge variant="warning">{gap}개 더 받음</Badge>;
+  if (gap === 0) return <Badge variant="success">다 받음</Badge>;
+  return <span className="text-[13px] whitespace-nowrap text-gray-600 tabular-nums">{-gap}개 남음</span>;
+}
 
 export default function ReceivingOrderDetailClient({ order }: Props) {
   const router = useRouter();
@@ -53,17 +54,14 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
   const [confirmOrderId, setConfirmOrderId] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
 
-  const totalExpected = order.receiving_items.reduce((s, i) => s + i.expected_quantity, 0);
-  const totalReceived = order.receiving_items.reduce((s, i) => s + i.received_quantity, 0);
-  const progress = totalExpected > 0 ? (totalReceived / totalExpected) * 100 : 0;
-  const isComplete = totalReceived >= totalExpected && totalExpected > 0;
-  const cfg = statusConfig[order.status] ?? statusConfig.pending;
+  const { expected, received, percent } = getReceivingProgress(order.receiving_items);
+  const status = toReceivingStatus(order.status);
+  const title = getReceivingTitle(order);
 
   // 입고 가능한 항목만 체크 가능
-  const receivableItems = order.receiving_items.filter(
-    (i) => i.received_quantity < i.expected_quantity,
-  );
+  const receivableItems = order.receiving_items.filter((i) => i.received_quantity < i.expected_quantity);
   const canReceive = ['pending', 'in_progress'].includes(order.status) && receivableItems.length > 0;
+  const allChecked = checked.size === receivableItems.length && receivableItems.length > 0;
 
   function toggleCheck(itemId: string) {
     setChecked((prev) => {
@@ -75,11 +73,7 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
   }
 
   function toggleAll() {
-    if (checked.size === receivableItems.length) {
-      setChecked(new Set());
-    } else {
-      setChecked(new Set(receivableItems.map((i) => i.id)));
-    }
+    setChecked(allChecked ? new Set() : new Set(receivableItems.map((i) => i.id)));
   }
 
   async function handleReceive() {
@@ -123,163 +117,101 @@ export default function ReceivingOrderDetailClient({ order }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* 헤더 */}
+    <div className="space-y-5">
       <DetailHeader
         backHref="/receiving-orders"
         backLabel="입고 작업"
-        title={order.title ?? dayjs(order.created_at).format('MM.DD') + ' 입고'}
-        badges={<Badge variant={cfg.variant}>{cfg.label}</Badge>}
-        meta={
-          <>
-            {dayjs(order.created_at).format('YYYY.MM.DD HH:mm')} 등록
-            {order.completed_at && <span className="ml-3">{dayjs(order.completed_at).format('MM.DD HH:mm')} 완료</span>}
-          </>
-        }
+        title={title}
+        badges={<Badge variant={RECEIVING_STATUS_VARIANT[status]}>{RECEIVING_STATUS_LABEL[status]}</Badge>}
+        meta={`${dayjs(order.created_at).format('YYYY.MM.DD HH:mm')} 등록${order.completed_at ? `, ${dayjs(order.completed_at).format('YYYY.MM.DD HH:mm')} 완료` : ''}`}
       >
-        <ShareToChat
-          entityType="receiving"
-          entityId={order.id}
-          label={order.title ?? `${dayjs(order.created_at).format('MM.DD')} 입고`}
-        />
+        <ShareToChat entityType="receiving" entityId={order.id} label={title} />
         {['pending', 'in_progress', 'awaiting_confirmation'].includes(order.status) && (
-          <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
-            <Trash2 size={14} />
-            {order.status === 'pending' ? '삭제' : '취소'}
+          <Button variant="outline" className="h-11 text-red-700 hover:bg-red-50 hover:text-red-700 sm:h-9" onClick={handleDelete} disabled={isPending}>
+            <Trash2 size={15} /> {order.status === 'pending' ? '삭제' : '취소'}
           </Button>
         )}
         {order.status === 'awaiting_confirmation' && (
-          <Button size="sm" onClick={() => setConfirmOrderId(order.id)}>
-            확정
-          </Button>
+          <Button className="h-11 sm:h-9" onClick={() => setConfirmOrderId(order.id)}>입고 확정</Button>
         )}
       </DetailHeader>
 
-      {/* 메모 */}
+      <HeroPanel
+        label={`받은 수량, ${order.receiving_items.length}종`}
+        headline={`${received.toLocaleString()}개`}
+        note={order.status === 'awaiting_confirmation' ? '확정하면 재고에 반영됩니다' : undefined}
+      >
+        <div className="w-full max-w-md">
+          <div
+            role="progressbar"
+            aria-label="입고 진행률"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(percent)}
+            className="h-2.5 overflow-hidden rounded-full bg-white/15"
+          >
+            <div className="h-full rounded-full bg-sky-400" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-[13px] text-blue-100 tabular-nums">
+            <span>지시 {expected.toLocaleString()}개</span>
+            <span>{received >= expected ? '남은 수량 없음' : `${(expected - received).toLocaleString()}개 남음`}</span>
+          </p>
+        </div>
+      </HeroPanel>
+
       {order.memo && (
-        <p className="text-sm text-gray-500 bg-gray-50 rounded-lg px-4 py-2">{order.memo}</p>
+        <Panel title="메모"><p className="text-sm leading-relaxed break-keep whitespace-pre-wrap text-gray-700">{order.memo}</p></Panel>
       )}
 
-      {/* 진행률 */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-semibold">입고 진행률</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-500">
-              {order.receiving_items.length}종 / {totalExpected}개
-            </span>
-            <span className={`font-bold ${isComplete ? 'text-green-600' : 'text-gray-900'}`}>
-              {totalReceived}/{totalExpected} ({Math.round(progress)}%)
-            </span>
-          </div>
-          <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${isComplete ? 'bg-green-500' : 'bg-blue-500'}`}
-              style={{ width: `${Math.min(100, progress)}%` }}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 항목 테이블 */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-semibold">입고 품목</CardTitle>
-            {canReceive && checked.size > 0 && (
-              <Button size="sm" onClick={handleReceive} disabled={isPending}>
-                <PackageCheck size={14} className="mr-1" />
-                선택 입고 ({checked.size})
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[520px]">
-              <thead className="bg-gray-50">
-                <tr>
+      <Panel
+        title="입고 품목"
+        caption={canReceive ? '받은 품목을 골라 입고 처리하세요' : undefined}
+        flush
+        action={canReceive && (
+          <Button className="h-11 sm:h-9" onClick={handleReceive} disabled={isPending || checked.size === 0}>
+            {checked.size > 0 ? `${checked.size}개 품목 입고` : '입고 처리'}
+          </Button>
+        )}
+      >
+        {canReceive && (
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 border-y border-gray-100 bg-[#f7f9fc] px-5 text-[13px] text-gray-600 sm:min-h-10">
+            <input type="checkbox" checked={allChecked} onChange={toggleAll} className="h-4 w-4 accent-primary" />
+            남은 품목 모두 고르기
+          </label>
+        )}
+        <ul className={cn('divide-y divide-gray-100', !canReceive && 'border-t border-gray-100')}>
+          {order.receiving_items.map((item) => {
+            const selectable = canReceive && item.received_quantity < item.expected_quantity;
+            const name = item.products?.name ?? '-';
+            return (
+              <li key={item.id}>
+                <label className={cn('flex items-center gap-3 px-5 py-3', selectable && 'cursor-pointer hover:bg-[#f5f7fb]', checked.has(item.id) && 'bg-blue-50/60')}>
                   {canReceive && (
-                    <th className="px-4 py-2 w-10">
-                      <input
-                        type="checkbox"
-                        checked={checked.size === receivableItems.length && receivableItems.length > 0}
-                        onChange={toggleAll}
-                        className="rounded border-gray-300"
-                      />
-                    </th>
+                    selectable
+                      ? <input type="checkbox" aria-label={`${name} 고르기`} checked={checked.has(item.id)} onChange={() => toggleCheck(item.id)} className="h-4 w-4 shrink-0 accent-primary" />
+                      : <span className="w-4 shrink-0" />
                   )}
-                  <th className="text-left px-4 py-2 font-medium text-gray-500 text-xs">제품</th>
-                  <th className="text-left px-4 py-2 font-medium text-gray-500 text-xs">바코드</th>
-                  <th className="text-center px-4 py-2 font-medium text-gray-500 text-xs">지시</th>
-                  <th className="text-center px-4 py-2 font-medium text-gray-500 text-xs">입고</th>
-                  <th className="text-center px-4 py-2 font-medium text-gray-500 text-xs w-16">상태</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {order.receiving_items.map((item) => {
-                  const done = item.received_quantity >= item.expected_quantity;
-                  const over = item.received_quantity > item.expected_quantity;
-                  const isReceivable = !done;
-                  return (
-                    <tr
-                      key={item.id}
-                      className={`${over ? 'bg-amber-50/50' : done ? 'bg-green-50/50' : ''} ${canReceive && isReceivable ? 'cursor-pointer hover:bg-gray-50' : ''}`}
-                      onClick={() => canReceive && isReceivable && toggleCheck(item.id)}
-                    >
-                      {canReceive && (
-                        <td className="px-4 py-2.5">
-                          {isReceivable ? (
-                            <input
-                              type="checkbox"
-                              checked={checked.has(item.id)}
-                              onChange={() => toggleCheck(item.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              className="rounded border-gray-300"
-                            />
-                          ) : (
-                            <span />
-                          )}
-                        </td>
-                      )}
-                      <td className="px-4 py-2.5 font-medium text-gray-900">{item.products?.name ?? '-'}</td>
-                      <td className="px-4 py-2.5 text-gray-500 font-mono text-xs">{item.products?.barcode ?? '-'}</td>
-                      <td className="px-4 py-2.5 text-center text-gray-700">{item.expected_quantity}</td>
-                      <td className={`px-4 py-2.5 text-center font-bold ${over ? 'text-amber-600' : done ? 'text-green-600' : 'text-gray-900'}`}>
-                        {item.received_quantity}
-                        {over && <span className="text-xs ml-1">+{item.received_quantity - item.expected_quantity}</span>}
-                      </td>
-                      <td className="px-4 py-2.5 text-center">
-                        {over
-                          ? <AlertTriangle size={16} className="text-amber-500 mx-auto" />
-                          : done
-                            ? <CheckCircle2 size={16} className="text-green-500 mx-auto" />
-                            : <span className="text-xs text-gray-400">미완료</span>
-                        }
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium break-keep text-gray-900">{name}</span>
+                    <span className="mt-0.5 block text-[13px] text-gray-500 tabular-nums">{item.products?.barcode ?? '-'}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-6">
+                    <span className="text-sm text-gray-600 tabular-nums">
+                      {item.expected_quantity.toLocaleString()}개 중 <strong className="font-semibold text-gray-900">{item.received_quantity.toLocaleString()}개</strong>
+                    </span>
+                    <span className="text-right sm:w-24"><ItemState item={item} /></span>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
 
-      {/* 레코드 스레드 — 이 입고지시서에 붙는 대화 + 역링크 */}
-      <Card>
-        <CardContent className="py-4">
-          <RecordThread
-            entityType="receiving"
-            entityId={order.id}
-            entityLabel={order.title ?? `${dayjs(order.created_at).format('MM.DD')} 입고`}
-          />
-        </CardContent>
-      </Card>
+      <Panel>
+        <RecordThread entityType="receiving" entityId={order.id} entityLabel={title} />
+      </Panel>
 
-      {/* 확정 패널 */}
       {confirmOrderId && (
         <ReceivingConfirmPanel
           orderId={confirmOrderId}

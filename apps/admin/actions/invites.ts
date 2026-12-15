@@ -17,6 +17,7 @@ export interface WorkspaceInvite {
 
 // 초대코드 목록 (RLS: owner/admin만 보임 — 비관리자는 빈 배열)
 export async function getInvites(): Promise<WorkspaceInvite[]> {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewInvites();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('workspace_invites')

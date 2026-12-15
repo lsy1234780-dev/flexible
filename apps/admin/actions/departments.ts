@@ -19,7 +19,7 @@ export interface PositionRow {
 
 // 부서 목록 조회
 export async function getDepartments(): Promise<DepartmentRow[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewDepartments();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('departments')
@@ -31,7 +31,7 @@ export async function getDepartments(): Promise<DepartmentRow[]> {
 
 // 직급 목록 조회
 export async function getPositions(): Promise<PositionRow[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewPositions();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('positions')

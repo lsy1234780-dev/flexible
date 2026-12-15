@@ -13,8 +13,8 @@ export interface MenuAccessRule {
 
 // 전체 메뉴 접근 규칙 조회
 export async function getMenuAccessRules(): Promise<MenuAccessRule[]> {
-  // 미리보기 모드: 빈 규칙 반환 (director는 모든 메뉴 접근 가능)
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  // 미리보기 모드: 예시 규칙 (미리보기 계정은 모든 메뉴 접근 가능)
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewMenuRules();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('menu_access_rules')

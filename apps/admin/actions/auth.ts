@@ -138,7 +138,7 @@ export async function updateUserRole(userId: string, department: Department, pos
 
 // 어드민 유저 목록 조회 (역할 관리용) — 현재 워크스페이스 멤버, anon+RLS(SECURITY DEFINER)
 export async function getAdminUsers() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewAdminUsers();
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc('get_workspace_users');

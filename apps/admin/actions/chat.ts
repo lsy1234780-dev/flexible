@@ -7,6 +7,7 @@ import { getCurrentUser } from '@/actions/auth';
 import { getEnabledModules } from '@/actions/modules';
 import { entitiesForModules, getEntityDef } from '@/lib/moduleRegistry';
 import { sendPushToUsers } from '@/lib/push/webPush';
+import { formatMoney } from '@/lib/money';
 
 export interface MentionInput {
   entity_type: string;
@@ -17,7 +18,7 @@ export interface MentionInput {
 // ─── 채널 ───
 
 export async function getChannels() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewChat')).previewChannels();
   const supabase = await createClient();
 
   // 공개 채널 + 내 DM (상대 이름 + 안읽음 포함)
@@ -36,6 +37,7 @@ export async function getChannels() {
 
 // 채널 진입 시 읽음 처리
 export async function markChannelRead(channelId: string) {
+  if (process.env.PREVIEW_MODE === 'true') return;
   const supabase = await createClient();
   await supabase.rpc('mark_channel_read', { p_channel: channelId });
 }
@@ -111,6 +113,7 @@ export async function getWorkspaceMembers(): Promise<WorkspaceMember[]> {
 }
 
 export async function startDirectMessage(otherUserId: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 사용할 수 없습니다' };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('get_or_create_dm', { p_other: otherUserId });
   if (error) return { error: error.message };
@@ -209,6 +212,7 @@ export async function getRecordMentions(entityType: string, entityId: string): P
 }
 
 export async function createChannel(name: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 사용할 수 없습니다' };
   const clean = name.trim().replace(/^#/, '').replace(/\s+/g, '-').toLowerCase();
   if (!clean) return { error: '채널 이름을 입력하세요' };
   const supabase = await createClient();
@@ -261,7 +265,7 @@ export async function getMessagesPage(
   before: string | null = null,
   limit = 50,
 ): Promise<MessagesPage> {
-  if (process.env.PREVIEW_MODE === 'true') return { messages: [], hasMore: false };
+  if (process.env.PREVIEW_MODE === 'true') return { messages: (await import('@/lib/previewChat')).previewMessages(channelId), hasMore: false };
   const supabase = await createClient();
   let q = supabase
     .from('messages')
@@ -298,7 +302,7 @@ export async function getMessagesSince(channelId: string, after: string, limit =
 // 단건 조회 — realtime 이벤트 수신 시 그 메시지 하나만 다시 그린다(전체 재조회 제거).
 // 삭제됐으면 null → 호출부가 목록에서 제거.
 export async function getMessageById(messageId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewChat')).previewMessageById(messageId);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('messages')
@@ -428,6 +432,7 @@ export async function sendMessage(
   replyTo: string | null = null,
   attachments: AttachmentInput[] = [],
 ) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 사용할 수 없습니다' };
   const text = body.trim();
   if (!text && mentions.length === 0 && attachments.length === 0) return { error: '메시지를 입력하세요' };
 
@@ -582,6 +587,7 @@ const ALLOWED_EXTENSIONS = new Set([
 ]);
 
 export async function uploadChatFile(formData: FormData) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 사용할 수 없습니다' };
   const file = formData.get('file') as File | null;
   const channelId = formData.get('channelId') as string | null;
   if (!file || !channelId) return { error: '파일이 없습니다' };
@@ -631,6 +637,7 @@ export async function uploadChatFile(formData: FormData) {
 // ─── 이모지 반응 (토글) ───
 
 export async function toggleReaction(messageId: string, emoji: string) {
+  if (process.env.PREVIEW_MODE === 'true') return { error: '미리보기 모드에서는 사용할 수 없습니다' };
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me?.id) return { error: '로그인이 필요합니다' };
@@ -657,14 +664,14 @@ export async function toggleReaction(messageId: string, emoji: string) {
 // @ 클릭 시 뜨는 카테고리 메뉴 = 켜진 모듈이 제공하는 엔티티(레지스트리에서 파생).
 // 채팅은 어떤 모듈이 뭘 제공하는지 모른다 — 레지스트리만 읽는다(모듈화 OS 계약).
 export async function getMentionCategories(): Promise<{ type: string; label: string }[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewChat')).previewMentionCategories();
   const enabled = await getEnabledModules();
   return entitiesForModules(enabled).map((e) => ({ type: e.type, label: e.label }));
 }
 
 // 특정 엔티티(type) 안에서 검색. query 비면 최근 항목. 레지스트리 정의로 제너릭 처리.
 export async function getMentionCandidates(query: string, type: string): Promise<MentionInput[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewChat')).previewMentionCandidates(query, type);
   const def = getEntityDef(type);
   if (!def) return [];
   const source = def.source;
@@ -706,13 +713,13 @@ export interface EntityDetail {
   label: string;
   info: string;       // 상태·재고 등 핵심 한 줄
   href: string;
-  chip: string;       // tailwind 칩 색상 (레지스트리에서)
 }
 
 export async function getChatEntityDetails(
   mentions: { entity_type: string; entity_id: string; label: string }[],
 ): Promise<EntityDetail[]> {
   if (!mentions.length) return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewChat')).previewEntityDetails(mentions);
   const supabase = await createClient();
 
   // entity_type별로 그룹핑 후 한 번의 쿼리로 처리
@@ -730,7 +737,6 @@ export async function getChatEntityDetails(
   for (const [type, items] of grouped.entries()) {
     const def = getEntityDef(type);
     const ids = items.map((i) => i.id);
-    const chip = def?.chip ?? 'bg-gray-50 text-gray-700 border-gray-200';
     const href = (id: string) => def?.href(id) ?? '#';
 
     if (type === 'company') {
@@ -739,7 +745,7 @@ export async function getChatEntityDetails(
       const statusLabel: Record<string, string> = { active: '활성', pending: '승인대기', suspended: '정지' };
       for (const row of data ?? []) {
         results.push({ entity_type: type, entity_id: row.id, label: row.name,
-          info: statusLabel[row.status] ?? row.status, href: href(row.id), chip });
+          info: statusLabel[row.status] ?? row.status, href: href(row.id) });
       }
     } else if (type === 'order') {
       const { data } = await supabase
@@ -748,9 +754,9 @@ export async function getChatEntityDetails(
       for (const row of data ?? []) {
         const total = ((row.order_items ?? []) as { unit_price: number; quantity: number }[])
           .reduce((s, i) => s + i.unit_price * i.quantity, 0);
-        const totalStr = total > 0 ? ` · ₩${total.toLocaleString()}` : '';
+        const totalStr = total > 0 ? `, ${formatMoney(total)}` : '';
         results.push({ entity_type: type, entity_id: row.id, label: row.order_number,
-          info: `${statusLabel[row.status] ?? row.status}${totalStr}`, href: href(row.id), chip });
+          info: `${statusLabel[row.status] ?? row.status}${totalStr}`, href: href(row.id) });
       }
     } else if (type === 'quotation') {
       // 주의: quotations 실제 컬럼은 number/status/issued_at (quote_number/total_amount 아님)
@@ -760,16 +766,16 @@ export async function getChatEntityDetails(
       for (const row of data ?? []) {
         const total = ((row.quotation_items ?? []) as { unit_price: number; quantity: number }[])
           .reduce((s, i) => s + i.unit_price * i.quantity, 0);
-        const totalStr = total > 0 ? ` · ₩${total.toLocaleString()}` : '';
+        const totalStr = total > 0 ? `, ${formatMoney(total)}` : '';
         results.push({ entity_type: type, entity_id: row.id, label: row.number ?? '견적',
-          info: `${statusLabel[row.status] ?? row.status}${totalStr}`, href: href(row.id), chip });
+          info: `${statusLabel[row.status] ?? row.status}${totalStr}`, href: href(row.id) });
       }
     } else if (type === 'product') {
       const { data } = await supabase
         .from('products').select('id, name, base_stock').in('id', ids);
       for (const row of data ?? []) {
         results.push({ entity_type: type, entity_id: row.id, label: row.name,
-          info: `재고 ${row.base_stock ?? 0}개`, href: href(row.id), chip });
+          info: `재고 ${row.base_stock ?? 0}개`, href: href(row.id) });
       }
     } else if (type === 'as') {
       // 주의: as_requests 실제 컬럼은 number (request_number 아님)
@@ -779,7 +785,7 @@ export async function getChatEntityDetails(
       for (const row of data ?? []) {
         results.push({ entity_type: type, entity_id: row.id,
           label: row.number ?? 'A/S',
-          info: statusLabel[row.status] ?? row.status, href: href(row.id), chip });
+          info: statusLabel[row.status] ?? row.status, href: href(row.id) });
       }
     } else if (type === 'deal') {
       const { data } = await supabase
@@ -787,13 +793,13 @@ export async function getChatEntityDetails(
       for (const row of data ?? []) {
         const stage = (row.deal_stages as unknown as { name: string } | null)?.name ?? '-';
         results.push({ entity_type: type, entity_id: row.id, label: row.title,
-          info: stage, href: href(row.id), chip });
+          info: stage, href: href(row.id) });
       }
     } else {
       // 그 외(warehouse, receiving, category 등): label만 표시
       for (const item of items) {
         results.push({ entity_type: type, entity_id: item.id, label: item.label,
-          info: '', href: href(item.id), chip });
+          info: '', href: href(item.id) });
       }
     }
   }

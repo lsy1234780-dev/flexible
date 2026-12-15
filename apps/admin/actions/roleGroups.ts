@@ -7,7 +7,7 @@ import { requireSuperAdmin } from '@/lib/requireSuperAdmin';
 
 // 그룹 목록 조회
 export async function getRoleGroups() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewRoleGroups();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('role_groups')
@@ -85,7 +85,7 @@ export async function getUserRoleGroups(userId: string) {
 
 // 전체 유저-그룹 매핑 조회 (설정 페이지용)
 export async function getAllUserRoleGroups() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewSettings')).previewUserRoleGroups();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('user_role_groups')

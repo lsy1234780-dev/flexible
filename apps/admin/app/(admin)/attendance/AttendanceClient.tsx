@@ -5,10 +5,11 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { toast } from 'sonner';
-import { Clock, LogIn, LogOut, RotateCcw, ChevronLeft, ChevronRight, AlertTriangle, Moon, Plus, CheckCircle2 } from 'lucide-react';
+import { LogIn, LogOut, RotateCcw, AlertTriangle, Plus, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import MonthCalendar, { CALENDAR_TONE, DAY_LABELS, type CalendarItem } from '@/components/MonthCalendar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,11 +33,13 @@ const OT_STATUS_BADGE: Record<OvertimeRequest['status'], { label: string; cls: s
 };
 
 const WORK_TYPE_LABEL: Record<string, string> = { office: '사무실', remote: '재택', field: '외근' };
-const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 
 function fmtMinutes(min: number | null | undefined): string {
   if (min == null) return '-';
-  return `${Math.floor(min / 60)}시간 ${min % 60}분`;
+  const hours = Math.floor(min / 60);
+  const minutes = min % 60;
+  if (!hours) return `${minutes}분`;
+  return minutes ? `${hours}시간 ${minutes}분` : `${hours}시간`;
 }
 
 interface Props {
@@ -59,6 +62,7 @@ export default function AttendanceClient({
   const [isPending, startTransition] = useTransition();
   const [workType, setWorkType] = useState<'office' | 'remote' | 'field'>('office');
   const [month, setMonth] = useState(dayjs().startOf('month'));
+  const [selectedDate, setSelectedDate] = useState(dayjs().format('YYYY-MM-DD'));
   const [records, setRecords] = useState(initialMonthRecords);
   const [holidays, setHolidays] = useState(initialHolidays);
   const [leaves, setLeaves] = useState(initialLeaves);
@@ -137,9 +141,10 @@ export default function AttendanceClient({
     });
   }
 
-  function moveMonth(diff: number) {
-    const next = month.add(diff, 'month');
+  function showMonth(next: Dayjs) {
     setMonth(next);
+    // 이번 달이면 오늘, 다른 달이면 1일을 선택해 둔다
+    setSelectedDate((next.isSame(dayjs(), 'month') ? dayjs() : next).format('YYYY-MM-DD'));
     startTransition(async () => {
       const [recs, hols, lvs] = await Promise.all([
         getMyMonthRecords(next.year(), next.month() + 1),
@@ -152,105 +157,118 @@ export default function AttendanceClient({
     });
   }
 
-  // ─── 캘린더 셀 데이터 ───
+  function openOvertimeForm() {
+    setOtDate(dayjs().format('YYYY-MM-DD'));
+    setOtStart(policy.standard_end.slice(0, 5));
+    setOtEnd('21:00');
+    setOtReason('');
+    setOtApproverId('');
+    setOtOpen(true);
+  }
+
+  // ─── 캘린더 데이터 ───
   const holidayMap = new Map(holidays.map((h) => [h.holiday_date, h.name]));
   const recordMap = new Map(records.map((r) => [r.work_date, r]));
+  if (today) recordMap.set(today.work_date, today); // 방금 누른 출퇴근이 캘린더에도 바로 보이도록
   function leaveOn(date: string): LeaveRequest | undefined {
     return leaves.find((l) => l.start_date <= date && date <= l.end_date);
   }
 
-  const firstDay = month.day(); // 0=일
-  const daysInMonth = month.daysInMonth();
-  const cells: (string | null)[] = [
-    ...Array.from({ length: firstDay }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => month.date(i + 1).format('YYYY-MM-DD')),
-  ];
+  // 반려·취소된 초과근무는 캘린더에 올리지 않는다 (신청 목록에서는 보인다)
+  const overtimeOn = (date: string) =>
+    myOvertime.filter((o) => o.work_date === date && (o.status === 'pending' || o.status === 'approved'));
+  const workedLabel = (record: AttendanceRecord) =>
+    record.session_start_at || record.worked_minutes == null ? '근무 중' : fmtMinutes(record.worked_minutes);
+
+  function itemsOn(date: string): CalendarItem[] {
+    const items: CalendarItem[] = [];
+    const leave = leaveOn(date);
+    const record = recordMap.get(date);
+    if (leave) items.push({ id: leave.id, tone: 'leave', label: leave.leave_types?.name ?? '휴가' });
+    if (record?.clock_in_at) items.push({ id: record.id, tone: record.work_type, label: workedLabel(record) });
+    for (const o of overtimeOn(date)) {
+      items.push({ id: o.id, tone: 'overtime', label: o.status === 'pending' ? '초과 대기' : '초과근무' });
+    }
+    return items;
+  }
+
+  const selectedDay = dayjs(selectedDate);
+  const selectedRecord = recordMap.get(selectedDate);
+  const selectedLeave = leaveOn(selectedDate);
+  const selectedOvertime = overtimeOn(selectedDate);
+  const selectedHoliday = holidayMap.get(selectedDate);
+  const weeklyRatio = weekly.weeklyMaxMinutes ? Math.min(1, weekly.totalMinutes / weekly.weeklyMaxMinutes) : null;
 
   const isWorkingToday = !!today?.session_start_at; // 현재 열린 세션 = 근무 중
   const hasStarted = !!today?.clock_in_at;           // 오늘 한 번이라도 출근함
 
   return (
-    <div className="space-y-4 max-w-4xl">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">내 근태</h1>
-        <p className="text-sm text-gray-500 mt-0.5">
-          기준 근무 {policy.standard_start.slice(0, 5)}~{policy.standard_end.slice(0, 5)} · 휴게 {policy.break_minutes}분
-        </p>
-      </div>
+    <div className="space-y-5">
+      <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">내 근태</h1>
 
-      {/* 오늘 카드 */}
-      <div className="rounded-xl border bg-white p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className={cn(
-              'flex h-11 w-11 items-center justify-center rounded-full',
-              isWorkingToday ? 'bg-emerald-100 text-emerald-600' : 'bg-gray-100 text-gray-500',
-            )}>
-              <Clock size={22} />
-            </div>
-            <div>
-              <p className="font-semibold text-gray-900">{dayjs().format('M월 D일')} ({DAY_LABELS[dayjs().day()]})</p>
-              <p className="text-sm text-gray-500">
-                {!hasStarted && '아직 출근 전입니다'}
-                {hasStarted && (
-                  <>
-                    출근 {dayjs(today!.clock_in_at!).format('HH:mm')}
-                    {isWorkingToday
-                      ? <> · 근무 중 ({WORK_TYPE_LABEL[today!.work_type]})</>
-                      : <> · 퇴근 {dayjs(today!.clock_out_at!).format('HH:mm')} · 근무 {fmtMinutes(today!.worked_minutes)}</>}
-                  </>
-                )}
-              </p>
-            </div>
+      {/* 오늘 상태 + 이번 주 집계 */}
+      <section className="panel-surface rounded-2xl px-5 py-5 text-white sm:px-7 sm:py-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm text-blue-200">{dayjs().format('M월 D일')} {DAY_LABELS[dayjs().day()]}요일</p>
+            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] sm:text-[34px] sm:leading-tight">
+              {!hasStarted && '아직 출근 전입니다'}
+              {hasStarted && isWorkingToday && `${dayjs(today!.session_start_at!).format('HH:mm')}부터 근무 중`}
+              {hasStarted && !isWorkingToday && `오늘 ${fmtMinutes(today!.worked_minutes)} 근무했습니다`}
+            </p>
+            <p className="mt-1.5 text-[13px] text-blue-200">
+              {isWorkingToday && `${WORK_TYPE_LABEL[today!.work_type]} 근무, `}
+              {hasStarted && !isWorkingToday && `출근 ${dayjs(today!.clock_in_at!).format('HH:mm')}, 퇴근 ${dayjs(today!.clock_out_at!).format('HH:mm')}, `}
+              기준 근무 {policy.standard_start.slice(0, 5)}~{policy.standard_end.slice(0, 5)} (휴게 {policy.break_minutes}분)
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
             {isWorkingToday ? (
-              <Button onClick={handleClockOut} disabled={isPending} variant="outline" className="h-11 px-5">
-                <LogOut size={16} className="mr-1.5" /> 퇴근
+              <Button onClick={handleClockOut} disabled={isPending} className="h-12 flex-1 bg-white text-base has-[>svg]:px-7 text-sidebar shadow-none hover:bg-blue-50 sm:flex-none">
+                <LogOut size={17} /> 퇴근
               </Button>
             ) : (
               <>
                 <Select value={workType} onValueChange={(v) => setWorkType(v as typeof workType)}>
-                  <SelectTrigger className="w-[100px] h-11"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="근무 형태" className="w-[112px] border-white/20 bg-white/10 text-white data-[size=default]:h-12 [&_svg:not([class*='text-'])]:text-white"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="office">사무실</SelectItem>
                     <SelectItem value="remote">재택</SelectItem>
                     <SelectItem value="field">외근</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button onClick={handleClockIn} disabled={isPending} className="h-11 px-5">
-                  {hasStarted
-                    ? <><RotateCcw size={16} className="mr-1.5" /> 재출근</>
-                    : <><LogIn size={16} className="mr-1.5" /> 출근</>}
+                <Button onClick={handleClockIn} disabled={isPending} className="h-12 flex-1 bg-white text-base has-[>svg]:px-7 text-sidebar shadow-none hover:bg-blue-50 sm:flex-none">
+                  {hasStarted ? <><RotateCcw size={17} /> 재출근</> : <><LogIn size={17} /> 출근</>}
                 </Button>
               </>
             )}
           </div>
         </div>
-      </div>
 
-      {/* 이번주 집계 */}
-      <div className="rounded-xl border bg-white p-4 sm:p-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-gray-500">이번주 근무시간 ({dayjs(weekly.weekStart).format('M/D')}~)</p>
-            <p className="text-lg font-bold text-gray-900 mt-0.5">{fmtMinutes(weekly.totalMinutes)}</p>
+        <div className="mt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px] text-blue-200">
+            <p>
+              이번 주 근무 <span className="ml-1 text-lg font-semibold tracking-tight text-white">{fmtMinutes(weekly.totalMinutes)}</span>
+            </p>
+            {weekly.weeklyMaxMinutes != null && (weekly.overLimit ? (
+              <p className="flex items-center gap-1 font-medium text-amber-300">
+                <AlertTriangle size={14} /> 회사 설정 {fmtMinutes(weekly.weeklyMaxMinutes)} 초과, 확인 필요
+              </p>
+            ) : (
+              <p>회사 설정 {fmtMinutes(weekly.weeklyMaxMinutes)}</p>
+            ))}
           </div>
-          {weekly.weeklyMaxMinutes != null && (
-            <div className="text-right">
-              <p className="text-sm text-gray-500">회사 설정 임계 {fmtMinutes(weekly.weeklyMaxMinutes)}</p>
-              {weekly.overLimit ? (
-                <p className="mt-0.5 inline-flex items-center gap-1 text-sm font-medium text-amber-600">
-                  <AlertTriangle size={14} /> 임계 초과 — 확인 필요
-                </p>
-              ) : (
-                <p className="mt-0.5 text-sm text-gray-400">임계 이내</p>
-              )}
+          {weeklyRatio != null && (
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className={cn('h-full rounded-full transition-[width] duration-700 ease-out', weekly.overLimit ? 'bg-amber-400' : 'bg-[#45bdf7]')}
+                style={{ width: `${weeklyRatio * 100}%` }}
+              />
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* 내가 승인할 초과근무 */}
       {overtimeApprovals.length > 0 && (
@@ -281,109 +299,112 @@ export default function AttendanceClient({
         </div>
       )}
 
-      {/* 초과근무 사전 신청 */}
-      <div className="rounded-xl border bg-white">
-        <div className="flex items-center justify-between border-b px-4 py-3">
-          <h2 className="flex items-center gap-1.5 font-semibold text-gray-900 text-sm">
-            <Moon size={15} /> 초과근무 신청 ({dayjs().year()}년)
-          </h2>
-          <Button size="sm" variant="outline" onClick={() => {
-            setOtDate(dayjs().format('YYYY-MM-DD'));
-            setOtStart(policy.standard_end.slice(0, 5));
-            setOtEnd('21:00');
-            setOtReason('');
-            setOtApproverId('');
-            setOtOpen(true);
-          }}>
-            <Plus size={14} className="mr-1" /> 신청
-          </Button>
-        </div>
-        {myOvertime.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-gray-400">
-            신청한 초과근무가 없습니다 — 사전 신청하면 승인 기록이 남고 월 집계·CSV에 포함됩니다
-          </p>
-        ) : (
-          <div className="divide-y">
-            {myOvertime.map((o) => (
-              <div key={o.id} className="flex items-center justify-between gap-2 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900">
-                    {dayjs(o.work_date).format('M/D')} ({DAY_LABELS[dayjs(o.work_date).day()]}) ·{' '}
-                    {dayjs(o.start_at).format('HH:mm')}~{dayjs(o.end_at).format('HH:mm')}
-                    <span className="text-gray-500 font-normal"> ({fmtMinutes(o.planned_minutes)})</span>
-                  </p>
-                  {o.reason && <p className="text-xs text-gray-500 mt-0.5 truncate">{o.reason}</p>}
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', OT_STATUS_BADGE[o.status].cls)}>
-                    {OT_STATUS_BADGE[o.status].label}
-                  </span>
-                  {o.status === 'pending' && (
-                    <Button size="sm" variant="ghost" className="text-gray-400" disabled={isPending} onClick={() => cancelOt(o.id)}>
-                      취소
-                    </Button>
-                  )}
-                </div>
-              </div>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <MonthCalendar
+          month={month}
+          onMonthChange={showMonth}
+          selected={selectedDate}
+          onSelect={setSelectedDate}
+          workDays={policy.work_days}
+          holidays={holidayMap}
+          itemsOn={itemsOn}
+          legend={[
+            { tone: 'office', label: '사무실' },
+            { tone: 'remote', label: '재택' },
+            { tone: 'field', label: '외근' },
+            { tone: 'leave', label: '휴가' },
+            { tone: 'overtime', label: '초과근무' },
+          ]}
+        />
+
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-1">
+          {/* 선택한 날 */}
+          <section aria-live="polite" className="rounded-2xl bg-white p-5 shadow-sm">
+            <h2 className="font-semibold tracking-tight text-gray-900">
+              {selectedDay.format('M월 D일')} {DAY_LABELS[selectedDay.day()]}요일
+            </h2>
+            {selectedHoliday && <p className="mt-0.5 text-sm text-red-600">{selectedHoliday}</p>}
+
+            {selectedRecord?.clock_in_at && (
+              <>
+                <p className="mt-4 text-2xl font-semibold tracking-tight text-gray-900">{workedLabel(selectedRecord)}</p>
+                <dl className="mt-3 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">출근</dt>
+                    <dd className="text-gray-900">{dayjs(selectedRecord.clock_in_at).format('HH:mm')}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">퇴근</dt>
+                    <dd className="text-gray-900">{selectedRecord.clock_out_at ? dayjs(selectedRecord.clock_out_at).format('HH:mm') : '-'}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">근무 형태</dt>
+                    <dd className="flex items-center gap-1.5 text-gray-900">
+                      <span className="h-2 w-2 rounded-full" style={{ background: CALENDAR_TONE[selectedRecord.work_type] }} />
+                      {WORK_TYPE_LABEL[selectedRecord.work_type]}
+                    </dd>
+                  </div>
+                </dl>
+              </>
+            )}
+            {selectedLeave && (
+              <p className="mt-4 flex items-center gap-2 text-sm text-gray-900">
+                <span className="h-2 w-2 rounded-full" style={{ background: CALENDAR_TONE.leave }} />
+                {selectedLeave.leave_types?.name ?? '휴가'}
+              </p>
+            )}
+            {selectedOvertime.map((o) => (
+              <p key={o.id} className="mt-4 flex items-center gap-2 text-sm text-gray-900">
+                <span className="h-2 w-2 rounded-full" style={{ background: CALENDAR_TONE.overtime }} />
+                초과근무 {dayjs(o.start_at).format('HH:mm')}~{dayjs(o.end_at).format('HH:mm')}
+                <span className="ml-auto text-gray-500">{OT_STATUS_BADGE[o.status].label}</span>
+              </p>
             ))}
-          </div>
-        )}
-      </div>
+            {!selectedRecord?.clock_in_at && !selectedLeave && selectedOvertime.length === 0 && (
+              <p className="mt-3 text-sm text-gray-500">근무 기록이나 일정이 없습니다</p>
+            )}
+          </section>
 
-      {/* 월 캘린더 */}
-      <div className="rounded-xl border bg-white p-4 sm:p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-gray-900">{month.format('YYYY년 M월')}</h2>
-          <div className="flex gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => moveMonth(-1)}>
-              <ChevronLeft size={16} />
-            </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => moveMonth(1)}>
-              <ChevronRight size={16} />
-            </Button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-gray-400 mb-1">
-          {DAY_LABELS.map((d) => <div key={d} className="py-1">{d}</div>)}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {cells.map((date, i) => {
-            if (!date) return <div key={`empty-${i}`} />;
-            const d = dayjs(date);
-            const rec = recordMap.get(date);
-            const leave = leaveOn(date);
-            const holiday = holidayMap.get(date);
-            const isWorkDay = policy.work_days.includes(d.day()) && !holiday;
-            const isToday = date === dayjs().format('YYYY-MM-DD');
-            return (
-              <div
-                key={date}
-                className={cn(
-                  'min-h-[64px] rounded-lg border p-1.5 text-left',
-                  !isWorkDay && 'bg-gray-50',
-                  isToday && 'border-gray-900',
-                )}
-              >
-                <p className={cn(
-                  'text-xs font-medium',
-                  d.day() === 0 || holiday ? 'text-red-500' : d.day() === 6 ? 'text-blue-500' : 'text-gray-700',
-                )}>
-                  {d.date()}
-                </p>
-                {holiday && <p className="mt-0.5 text-[10px] text-red-500 truncate">{holiday}</p>}
-                {leave && <p className="mt-0.5 text-[10px] font-medium text-sky-600 truncate">{leave.leave_types?.name ?? '휴가'}</p>}
-                {rec?.worked_minutes != null && (
-                  <p className="mt-0.5 text-[10px] text-gray-600">
-                    {Math.floor(rec.worked_minutes / 60)}h {rec.worked_minutes % 60}m
-                  </p>
-                )}
-                {rec?.clock_in_at && rec.worked_minutes == null && (
-                  <p className="mt-0.5 text-[10px] text-emerald-600">근무중</p>
-                )}
-              </div>
-            );
-          })}
+          {/* 초과근무 사전 신청 */}
+          <section className="rounded-2xl bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold tracking-tight text-gray-900">{dayjs().year()}년 초과근무</h2>
+              <Button variant="outline" className="h-11 px-3 md:h-8" onClick={openOvertimeForm}>
+                <Plus size={14} /> 신청
+              </Button>
+            </div>
+            {myOvertime.length === 0 ? (
+              <p className="mt-3 text-sm leading-relaxed text-gray-500">
+                신청한 초과근무가 없습니다. 미리 신청하면 승인 기록이 남고 월 집계와 CSV에 포함됩니다.
+              </p>
+            ) : (
+              <ul className="mt-2 max-h-[340px] divide-y divide-gray-100 overflow-y-auto">
+                {myOvertime.map((o) => (
+                  <li key={o.id} className="flex items-center justify-between gap-2 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900">
+                        {dayjs(o.work_date).format('M/D')} ({DAY_LABELS[dayjs(o.work_date).day()]}){' '}
+                        {dayjs(o.start_at).format('HH:mm')}~{dayjs(o.end_at).format('HH:mm')}
+                      </p>
+                      <p className="mt-0.5 truncate text-[13px] text-gray-500">
+                        {fmtMinutes(o.planned_minutes)}{o.reason && `, ${o.reason}`}
+                      </p>
+                    </div>
+                    <div className="flex flex-shrink-0 items-center">
+                      {o.status === 'pending' && (
+                        <Button size="sm" variant="ghost" className="h-11 px-2 text-gray-500 md:h-8" disabled={isPending} onClick={() => cancelOt(o.id)}>
+                          취소
+                        </Button>
+                      )}
+                      <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', OT_STATUS_BADGE[o.status].cls)}>
+                        {OT_STATUS_BADGE[o.status].label}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
 

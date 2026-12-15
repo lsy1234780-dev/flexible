@@ -7,7 +7,6 @@ import { getEnabledModules } from '@/actions/modules';
 import { getInvites, type WorkspaceInvite } from '@/actions/invites';
 import { isSuperAdmin } from '@/lib/roles';
 import SettingsClient from './SettingsClient';
-import InviteCodesCard from '@/components/InviteCodesCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,19 +32,18 @@ export default async function SettingsPage() {
   const joinUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3001'}/join`;
 
   return (
-    <div className="space-y-6">
-      <SettingsClient
-        role={role}
-        users={users}
-        groups={groups}
-        userGroupMappings={userGroupMappings}
-        menuRules={menuRules}
-        departments={departments}
-        positions={positions}
-        superAdminMinLevel={superAdminMinLevel}
-        enabledModules={enabledModules as string[]}
-      />
-      {isAdmin && <InviteCodesCard invites={invites as WorkspaceInvite[]} joinUrl={joinUrl} />}
-    </div>
+    <SettingsClient
+      role={role}
+      users={users}
+      groups={groups}
+      userGroupMappings={userGroupMappings}
+      menuRules={menuRules}
+      departments={departments}
+      positions={positions}
+      superAdminMinLevel={superAdminMinLevel}
+      enabledModules={enabledModules as string[]}
+      invites={invites as WorkspaceInvite[]}
+      joinUrl={joinUrl}
+    />
   );
 }

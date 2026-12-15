@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Plus } from 'lucide-react';
+import { Plus, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,7 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { createDeal, moveDealStage } from '@/actions/deals';
+import CountUp from '@/components/CountUp';
 import DealSheet from './DealSheet';
+import PipelineFlow from './PipelineFlow';
 import type { DealCard } from './page';
 
 interface Stage {
@@ -71,7 +73,10 @@ export default function DealsBoard({ stages, deals, forecast, companies }: Props
     setOverStage(null);
     const id = dragId;
     setDragId(null);
-    if (!id) return;
+    if (id) moveDeal(id, stageId);
+  }
+
+  function moveDeal(id: string, stageId: string) {
     const deal = deals.find((d) => d.id === id);
     if (!deal || deal.stage_id === stageId) return;
     startTransition(async () => {
@@ -83,77 +88,109 @@ export default function DealsBoard({ stages, deals, forecast, companies }: Props
 
   const dealsByStage = (stageId: string) => deals.filter((d) => d.stage_id === stageId);
 
+  // 실패 단계는 흐름에서 제외 — 리드부터 계약까지 이어지는 금액만 보여준다
+  const flowStages = stages.filter((s) => s.kind !== 'lost');
+  const stageTotal = (stageId: string) =>
+    dealsByStage(stageId).reduce((sum, d) => sum + Number(d.value ?? 0), 0);
+
   return (
     <div className="space-y-4">
-      {/* 헤더 + 매출 예측 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">영업 파이프라인</h1>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-gray-500">
-            <span>열린 딜 <b className="text-gray-900">{won(forecast.openTotal)}</b></span>
-            {forecast.weightedForecast !== undefined && (
-              <span>가중 예측 <b className="text-indigo-600">{won(forecast.weightedForecast)}</b></span>
-            )}
-            <span>계약 <b className="text-emerald-600">{won(forecast.wonTotal)}</b></span>
-          </div>
-        </div>
-        <Button onClick={() => setCreateOpen(true)} size="sm">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900">영업 파이프라인</h1>
+        <Button onClick={() => setCreateOpen(true)} className="h-11 rounded-xl px-4">
           <Plus size={16} /> 딜 추가
         </Button>
       </div>
 
-      {/* 칸반 */}
+      {/* 매출 예측 + 단계별 흐름 */}
+      <div className="grid grid-cols-2 items-center gap-x-6 gap-y-3 rounded-3xl bg-gradient-to-r from-sidebar to-[#1c3a7a] px-5 py-4 text-white sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div>
+          <p className="text-[13px] text-blue-200">진행 중 금액</p>
+          <CountUp value={forecast.openTotal} format={won} className="block whitespace-nowrap text-xl font-bold tracking-tight sm:text-3xl" />
+          {forecast.weightedForecast !== undefined && (
+            <p className="mt-0.5 text-[13px] text-blue-200">
+              가중 예측 <CountUp value={forecast.weightedForecast} format={won} className="font-semibold text-white" />
+            </p>
+          )}
+        </div>
+        <div className="order-last col-span-2 lg:order-none lg:col-span-1">
+          <PipelineFlow totals={flowStages.map((s) => stageTotal(s.id))} />
+        </div>
+        <div className="self-start text-right lg:self-center lg:text-left">
+          <p className="text-[13px] text-blue-200">계약 금액</p>
+          <CountUp value={forecast.wonTotal} format={won} className="block whitespace-nowrap text-xl font-bold tracking-tight sm:text-3xl" />
+        </div>
+      </div>
+
+      {/* 칸반 — 칸 색은 워크스페이스가 저장한 단계 색을 옅게 깔아 쓴다 */}
       <div className="flex gap-3 overflow-x-auto pb-4">
-        {stages.map((stage) => {
+        {stages.map((stage, index) => {
           const items = dealsByStage(stage.id);
-          const sum = items.reduce((s, d) => s + Number(d.value ?? 0), 0);
+          const color = stage.color ?? '#94a3b8';
+          const next = stage.kind === 'open' ? flowStages[flowStages.findIndex((s) => s.id === stage.id) + 1] : undefined;
           return (
             <div
               key={stage.id}
               onDragOver={(e) => { e.preventDefault(); setOverStage(stage.id); }}
-              onDragLeave={() => setOverStage((s) => (s === stage.id ? null : s))}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setOverStage((s) => (s === stage.id ? null : s));
+              }}
               onDrop={() => handleDrop(stage.id)}
-              className={cn(
-                'flex w-72 flex-shrink-0 flex-col rounded-lg bg-gray-100/70 transition-colors',
-                overStage === stage.id && 'bg-indigo-100 ring-2 ring-indigo-300',
-              )}
+              style={{
+                background: `color-mix(in srgb, ${color} 17%, white)`,
+                boxShadow: overStage === stage.id ? `inset 0 0 0 2px ${color}` : undefined,
+                animationDelay: `${index * 60}ms`,
+              }}
+              className="mockup-in flex min-h-[420px] w-64 flex-shrink-0 flex-col rounded-3xl p-3 transition-shadow md:w-auto md:min-w-[208px] md:flex-1"
             >
-              <div className="flex items-center justify-between px-3 py-2.5 border-b border-gray-200">
+              <div className="px-1.5 pb-3 pt-1">
                 <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: stage.color ?? '#cbd5e1' }} />
-                  <span className="text-sm font-semibold text-gray-800">{stage.name}</span>
-                  <span className="text-xs text-gray-400">{items.length}</span>
+                  <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: color }} />
+                  <span className="truncate text-[15px] font-bold text-gray-900">{stage.name}</span>
+                  <span className="flex-shrink-0 text-[13px] text-gray-600">{items.length}건</span>
                 </div>
-                <span className="text-[11px] text-gray-500">{won(sum)}</span>
+                <CountUp value={stageTotal(stage.id)} format={won} className="mt-0.5 block text-sm text-gray-700" />
               </div>
 
-              <div className="flex flex-col gap-2 p-2 min-h-24">
+              <div className="flex flex-1 flex-col gap-2.5">
                 {items.map((deal) => (
-                  <button
+                  <div
                     key={deal.id}
                     draggable
                     onDragStart={() => setDragId(deal.id)}
-                    onDragEnd={() => setDragId(null)}
-                    onClick={() => setOpenDeal(deal)}
+                    onDragEnd={() => { setDragId(null); setOverStage(null); }}
                     className={cn(
-                      'rounded-md border border-gray-200 bg-white p-2.5 text-left shadow-sm transition hover:border-indigo-300 hover:shadow',
+                      'cursor-grab rounded-2xl bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing',
                       dragId === deal.id && 'opacity-40',
                     )}
                   >
-                    <p className="text-sm font-medium text-gray-900 line-clamp-2">{deal.title}</p>
-                    {deal.companies && (
-                      <p className="mt-0.5 text-xs text-gray-500">{deal.companies.name}</p>
-                    )}
-                    <div className="mt-1.5 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-gray-700">{won(Number(deal.value ?? 0))}</span>
-                      {deal.expected_close_date && (
-                        <span className="text-[10px] text-gray-400">{deal.expected_close_date}</span>
+                    <button
+                      onClick={() => setOpenDeal(deal)}
+                      className={cn('block w-full rounded-2xl p-3.5 text-left', next && 'pb-1.5')}
+                    >
+                      <span className="line-clamp-2 text-sm font-semibold text-gray-900">{deal.title}</span>
+                      {deal.companies && (
+                        <span className="mt-0.5 block truncate text-[13px] text-gray-500">{deal.companies.name}</span>
                       )}
-                    </div>
-                  </button>
+                      <span className="mt-2 block text-lg font-bold tracking-tight text-gray-900">{won(Number(deal.value ?? 0))}</span>
+                      {deal.expected_close_date && (
+                        <span className="block text-xs text-gray-500">마감 {deal.expected_close_date}</span>
+                      )}
+                    </button>
+                    {next && (
+                      <button
+                        onClick={() => moveDeal(deal.id, next.id)}
+                        disabled={isPending}
+                        className="flex min-h-11 w-full items-center gap-1 rounded-b-2xl px-3.5 text-left text-[13px] font-medium text-blue-700 hover:underline disabled:opacity-50 md:min-h-9"
+                      >
+                        {next.name} 단계로 옮기기 <ArrowRight size={13} />
+                      </button>
+                    )}
+                  </div>
                 ))}
                 {items.length === 0 && (
-                  <p className="px-1 py-6 text-center text-xs text-gray-400">딜 없음</p>
+                  <p className="py-8 text-center text-[13px] text-gray-500">딜 없음</p>
                 )}
               </div>
             </div>

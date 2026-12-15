@@ -26,6 +26,7 @@ export async function getWarehouses() {
 // ── 창고 상세 조회 ──
 
 export async function getWarehouse(id: string) {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewWarehouse(id);
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -175,7 +176,7 @@ export async function deleteWarehouse(id: string) {
 // ── 로케이션 트리 조회 ──
 
 export async function getLocationTree(warehouseId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return buildTree((await import('@/lib/previewStock')).previewLocations(warehouseId).map((l) => ({ ...l })));
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -385,7 +386,7 @@ export async function getInventoryAtLocation(
   warehouseId: string,
   locationId?: string | null,
 ) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewItemsAt(warehouseId, locationId ?? null);
   const supabase = await createClient();
 
   let query = supabase
@@ -412,7 +413,7 @@ export async function getWarehouseInventory(
   warehouseId: string,
   locationId?: string | null,
 ) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewBulkAt(warehouseId, locationId ?? null);
   const supabase = await createClient();
 
   let query = supabase
@@ -650,6 +651,7 @@ export async function moveInventoryItemsBatch(
 // ── 창고 목록 (간략 - Select용) ──
 
 export async function getWarehousesForSelect() {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewData')).PREVIEW_WAREHOUSES;
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -665,6 +667,7 @@ export async function getWarehousesForSelect() {
 // ── 로케이션 목록 (간략 - Select용) ──
 
 export async function getLocationsForSelect(warehouseId: string) {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewLocations(warehouseId);
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -703,6 +706,7 @@ export async function getLocationCounts(warehouseId: string) {
 // ── 재고 위치 검색 (시리얼/바코드로 찾기) ──
 
 export async function searchInventoryLocation(query: string) {
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewFindItems(query);
   const supabase = await createClient();
 
   if (!query.trim()) return [];

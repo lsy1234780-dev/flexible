@@ -10,8 +10,7 @@ import dayjs from 'dayjs';
 
 export async function getReceivingOrders() {
   if (process.env.PREVIEW_MODE === 'true') {
-    const { PREVIEW_RECEIVING_ORDERS } = await import('@/lib/previewData');
-    return PREVIEW_RECEIVING_ORDERS;
+    return (await import('@/lib/previewStock')).previewReceivingOrders();
   }
   const supabase = await createClient();
 
@@ -473,7 +472,7 @@ export async function confirmReceivingOrder(
 // ── 입고지시서 상세 조회 (확정 페이지용) ──
 
 export async function getReceivingOrderDetail(id: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewReceivingOrder(id);
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -707,7 +706,7 @@ export async function receiveItems(
 // ── 제품 목록 (입고지시서 생성 시 제품 선택용) ──
 
 export async function getProductsForReceiving() {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewInventory();
   const supabase = await createClient();
 
   const { data, error } = await supabase

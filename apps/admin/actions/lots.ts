@@ -14,8 +14,7 @@ function generateLotNumber(manufacturedAt: string): string {
 
 export async function getLots(productId?: string) {
   if (process.env.PREVIEW_MODE === 'true') {
-    const { PREVIEW_LOTS } = await import('@/lib/previewData');
-    return productId ? PREVIEW_LOTS.filter((l) => l.product_id === productId) : PREVIEW_LOTS;
+    return (await import('@/lib/previewStock')).previewLots(productId);
   }
   const supabase = await createClient();
 

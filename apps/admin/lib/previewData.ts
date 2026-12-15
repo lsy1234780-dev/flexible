@@ -9,16 +9,16 @@ export const PREVIEW_COMPANIES = [
 ];
 
 export const PREVIEW_PRODUCTS = [
-  { id: 'prev-prod-0000-0000-000000000001', name: '무선 바코드 스캐너 BT-100', barcode: '8801234000001', base_price: 85000,  base_stock: 100, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000002', name: '2D QR 스캐너 Q-200',         barcode: '8801234000002', base_price: 95000,  base_stock:  80, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000003', name: '고정식 바코드 리더 F-300',   barcode: '8801234000003', base_price: 150000, base_stock:  50, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000004', name: '라벨 프린터 LP-400',          barcode: '8801234000004', base_price: 210000, base_stock:  40, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000005', name: '감열 라벨 프린터 TP-500',     barcode: '8801234000005', base_price: 185000, base_stock:  35, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000006', name: '산업용 PDA 단말기 P-600',     barcode: '8801234000006', base_price: 320000, base_stock:  20, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000007', name: '핸드헬드 터미널 HT-700',      barcode: '8801234000007', base_price: 280000, base_stock:  25, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000008', name: '라벨 롤 (57x40, 1000매)',     barcode: '8801234000008', base_price: 12000,  base_stock: 500, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000009', name: '라벨 롤 (100x70, 500매)',     barcode: '8801234000009', base_price: 18000,  base_stock: 300, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
-  { id: 'prev-prod-0000-0000-000000000010', name: '스캐너 충전 크래들 CR-100',   barcode: '8801234000010', base_price: 35000,  base_stock:  60, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000001', name: '무선 바코드 스캐너 BT-100', barcode: '8801234000001', base_price: 85000,  cost_price: 52700, serial_mode: 'strict', base_stock: 100, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000001', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000001', name: '스캐너' }, width_cm: 7, height_cm: 17, depth_cm: 9, weight_kg: 0.2, image_url: null, description: '블루투스로 연결하는 1D 바코드 스캐너입니다.\n완충하면 하루 종일 쓸 수 있습니다.' },
+  { id: 'prev-prod-0000-0000-000000000002', name: '2D QR 스캐너 Q-200',         barcode: '8801234000002', base_price: 95000,  cost_price: 58900, serial_mode: 'pool', base_stock:  80, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000001', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000001', name: '스캐너' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000003', name: '고정식 바코드 리더 F-300',   barcode: '8801234000003', base_price: 150000, cost_price: 93000, serial_mode: 'strict', base_stock:  50, is_visible_default: false, category_id: 'prev-cat-0000-0000-000000000001', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000001', name: '스캐너' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000004', name: '라벨 프린터 LP-400',          barcode: '8801234000004', base_price: 210000, cost_price: 130200, serial_mode: 'pool', base_stock:  40, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000002', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000002', name: '프린터' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000005', name: '감열 라벨 프린터 TP-500',     barcode: '8801234000005', base_price: 185000, cost_price: 114700, serial_mode: 'strict', base_stock:  35, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000002', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000002', name: '프린터' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000006', name: '산업용 PDA 단말기 P-600',     barcode: '8801234000006', base_price: 320000, cost_price: 198400, serial_mode: 'pool', base_stock:  20, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000004', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000004', name: '단말기' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000007', name: '핸드헬드 터미널 HT-700',      barcode: '8801234000007', base_price: 280000, cost_price: 173600, serial_mode: 'strict', base_stock:  25, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000004', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000004', name: '단말기' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000008', name: '라벨 롤 (57x40, 1000매)',     barcode: '8801234000008', base_price: 12000,  cost_price: 7440, serial_mode: 'none', base_stock: 500, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000005', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000005', name: '라벨 롤' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000009', name: '라벨 롤 (100x70, 500매)',     barcode: '8801234000009', base_price: 18000,  cost_price: 11160, serial_mode: 'none', base_stock: 300, is_visible_default: true, category_id: 'prev-cat-0000-0000-000000000005', created_at: '2025-01-01T00:00:00Z', categories: { id: 'prev-cat-0000-0000-000000000005', name: '라벨 롤' }, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
+  { id: 'prev-prod-0000-0000-000000000010', name: '스캐너 충전 크래들 CR-100',   barcode: '8801234000010', base_price: 35000,  cost_price: 21700, serial_mode: 'none', base_stock:  60, is_visible_default: true, category_id: null, created_at: '2025-01-01T00:00:00Z', categories: null, width_cm: null, height_cm: null, depth_cm: null, weight_kg: null, image_url: null, description: null },
 ];
 
 // 출고 재고 샘플 (보증 현황 미리보기용)
@@ -135,26 +135,17 @@ export const PREVIEW_CATEGORIES = [
   { id: 'prev-cat-0000-0000-000000000001', name: '스캐너', parent_id: null, sort_order: 0, created_at: '2025-01-01T00:00:00Z' },
   { id: 'prev-cat-0000-0000-000000000002', name: '프린터', parent_id: null, sort_order: 1, created_at: '2025-01-01T00:00:00Z' },
   { id: 'prev-cat-0000-0000-000000000003', name: '소모품', parent_id: null, sort_order: 2, created_at: '2025-01-01T00:00:00Z' },
+  { id: 'prev-cat-0000-0000-000000000004', name: '단말기', parent_id: null, sort_order: 3, created_at: '2025-01-01T00:00:00Z' },
+  { id: 'prev-cat-0000-0000-000000000005', name: '라벨 롤', parent_id: 'prev-cat-0000-0000-000000000003', sort_order: 0, created_at: '2025-01-01T00:00:00Z' },
 ];
 
 export const PREVIEW_CATEGORY_PRODUCT_COUNTS: Record<string, number> = {
-  'prev-cat-0000-0000-000000000001': 4,
+  'prev-cat-0000-0000-000000000001': 3,
   'prev-cat-0000-0000-000000000002': 2,
-  'prev-cat-0000-0000-000000000003': 4,
+  'prev-cat-0000-0000-000000000003': 0,
+  'prev-cat-0000-0000-000000000004': 2,
+  'prev-cat-0000-0000-000000000005': 2,
 };
-
-export const PREVIEW_LOTS = [
-  {
-    id: 'prev-lot-0000-0000-000000000001', lot_number: 'LOT-260628', product_id: 'prev-prod-0000-0000-000000000005',
-    manufactured_at: '2026-06-20', received_at: '2026-06-28', quantity: 210, memo: null, created_at: '2026-06-28T00:00:00Z',
-    products: { name: '감열 라벨 프린터 TP-500', barcode: '8801234000005' },
-  },
-  {
-    id: 'prev-lot-0000-0000-000000000002', lot_number: 'LOT-260620', product_id: 'prev-prod-0000-0000-000000000001',
-    manufactured_at: '2026-06-12', received_at: '2026-06-20', quantity: 128, memo: null, created_at: '2026-06-20T00:00:00Z',
-    products: { name: '무선 바코드 스캐너 BT-100', barcode: '8801234000001' },
-  },
-];
 
 export const PREVIEW_QUOTATIONS = [
   {
@@ -264,32 +255,15 @@ export const PREVIEW_PURCHASE_ORDERS = [
   },
 ];
 
-export const PREVIEW_RECEIVING_ORDERS = [
-  {
-    id: 'prev-rco-0000-0000-000000000001', title: '스캐너 입고 (6월분)', status: 'pending', memo: null,
-    created_at: '2026-06-30T00:00:00Z', completed_at: null, confirmed_at: null,
-    receiving_items: [
-      { id: 'prev-ri-0000-0000-000000000001', product_id: 'prev-prod-0000-0000-000000000001', expected_quantity: 50, received_quantity: 0, products: { name: '무선 바코드 스캐너 BT-100', barcode: '8801234000001' } },
-    ],
-  },
-  {
-    id: 'prev-rco-0000-0000-000000000002', title: '라벨 롤 입고', status: 'completed', memo: null,
-    created_at: '2026-06-20T00:00:00Z', completed_at: '2026-06-22T00:00:00Z', confirmed_at: '2026-06-22T00:00:00Z',
-    receiving_items: [
-      { id: 'prev-ri-0000-0000-000000000002', product_id: 'prev-prod-0000-0000-000000000008', expected_quantity: 500, received_quantity: 500, products: { name: '라벨 롤 (57x40, 1000매)', barcode: '8801234000008' } },
-    ],
-  },
-];
-
 export const PREVIEW_WAREHOUSES = [
-  { id: 'prev-wh-0000-0000-000000000001', name: '본사 1창고', code: 'WH-01', address: '경기 화성시', total_area: 800, usable_area: 650, warehouse_type: 'main', manager_name: '김창고', manager_contact: '010-1111-2222', is_active: true, memo: null, created_at: '2025-01-01T00:00:00Z', updated_at: '2025-01-01T00:00:00Z' },
-  { id: 'prev-wh-0000-0000-000000000002', name: '본사 2창고', code: 'WH-02', address: '인천광역시', total_area: 400, usable_area: 320, warehouse_type: 'overflow', manager_name: '이보관', manager_contact: '010-3333-4444', is_active: true, memo: null, created_at: '2025-02-01T00:00:00Z', updated_at: '2025-02-01T00:00:00Z' },
+  { id: 'prev-wh-0000-0000-000000000001', name: '본사 1창고', code: 'WH-01', address: '경기 화성시', total_area: 800, usable_area: 650, warehouse_type: 'general', manager_name: '김창고', manager_contact: '010-1111-2222', is_active: true, memo: null, created_at: '2025-01-01T00:00:00Z', updated_at: '2025-01-01T00:00:00Z' },
+  { id: 'prev-wh-0000-0000-000000000002', name: '본사 2창고', code: 'WH-02', address: '인천광역시', total_area: 400, usable_area: 320, warehouse_type: 'cold', manager_name: '이보관', manager_contact: '010-3333-4444', is_active: true, memo: null, created_at: '2025-02-01T00:00:00Z', updated_at: '2025-02-01T00:00:00Z' },
 ];
 
 export function getPreviewSerialProducts() {
   return PREVIEW_PRODUCTS.map((p) => ({
     id: p.id, name: p.name, barcode: p.barcode, base_stock: p.base_stock,
     width_cm: p.width_cm, height_cm: p.height_cm, depth_cm: p.depth_cm, weight_kg: p.weight_kg,
-    categories: null,
+    categories: p.categories,
   }));
 }

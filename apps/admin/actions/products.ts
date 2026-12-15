@@ -39,9 +39,7 @@ export async function getProducts() {
 
 export async function getProduct(id: string) {
   if (process.env.PREVIEW_MODE === 'true') {
-    const { PREVIEW_PRODUCTS } = await import('@/lib/previewData');
-    const p = PREVIEW_PRODUCTS.find((p) => p.id === id);
-    return p ? { ...p, inventory_logs: [] } : null;
+    return (await import('@/lib/previewStock')).previewProduct(id);
   }
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -217,7 +215,7 @@ export async function getProductsForSerials() {
 
 // 제품 상세 (물류용: 가격 제외)
 export async function getProductForSerials(productId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewProduct(productId);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('products')
@@ -231,7 +229,7 @@ export async function getProductForSerials(productId: string) {
 
 // 시리얼 상태별 집계
 export async function getSerialStatusCounts(productId: string) {
-  if (process.env.PREVIEW_MODE === 'true') return {};
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewSerialCounts(productId);
   const supabase = await createClient();
   const statuses = ['in_stock', 'reserved', 'shipped', 'sold', 'disposed'] as const;
   const counts: Record<string, number> = {};
@@ -253,7 +251,7 @@ export async function getProductSerials(
   productId: string,
   options?: { status?: string; page?: number; pageSize?: number; search?: string },
 ) {
-  if (process.env.PREVIEW_MODE === 'true') return { serials: [], total: 0, page: options?.page ?? 1, pageSize: options?.pageSize ?? 20 };
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewSerials(productId, options?.page ?? 1, options?.pageSize ?? 20, options?.status, options?.search);
   const supabase = await createClient();
   const page = options?.page ?? 1;
   const pageSize = options?.pageSize ?? 20;

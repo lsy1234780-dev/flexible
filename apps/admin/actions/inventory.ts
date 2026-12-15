@@ -17,31 +17,7 @@ const ScanSchema = z.object({
 
 export async function getInventory() {
   if (process.env.PREVIEW_MODE === 'true') {
-    const { PREVIEW_PRODUCTS, PREVIEW_SHIPPED_ITEMS } = await import('@/lib/previewData');
-    const shippedCounts: Record<string, number> = {};
-    for (const item of PREVIEW_SHIPPED_ITEMS) {
-      shippedCounts[item.product_id] = (shippedCounts[item.product_id] ?? 0) + 1;
-    }
-    const mockStock: Record<string, number> = {
-      'prev-prod-0000-0000-000000000001': 15,
-      'prev-prod-0000-0000-000000000002': 8,
-      'prev-prod-0000-0000-000000000003': 5,
-      'prev-prod-0000-0000-000000000004': 12,
-      'prev-prod-0000-0000-000000000005': 7,
-      'prev-prod-0000-0000-000000000006': 3,
-      'prev-prod-0000-0000-000000000007': 5,
-      'prev-prod-0000-0000-000000000008': 320,
-      'prev-prod-0000-0000-000000000009': 180,
-      'prev-prod-0000-0000-000000000010': 18,
-    };
-    return PREVIEW_PRODUCTS.map((p) => ({
-      ...p,
-      real_stock: mockStock[p.id] ?? 0,
-      pending_stock: 0,
-      confirmed_stock: 0,
-      shipping_stock: 0,
-      shipped_count: shippedCounts[p.id] ?? 0,
-    }));
+    return (await import('@/lib/previewStock')).previewInventory();
   }
   const supabase = await createClient();
   const { data: products, error } = await supabase
@@ -421,7 +397,7 @@ export async function processBarcodeScan(formData: FormData) {
 }
 
 export async function getRecentLogs(limit = 20) {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewStock')).previewRecentLogs(limit);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('inventory_logs')

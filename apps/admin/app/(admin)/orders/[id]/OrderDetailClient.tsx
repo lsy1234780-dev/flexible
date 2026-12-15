@@ -2,11 +2,11 @@
 
 import { useState, useTransition, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  FileDown, CheckCircle, Truck, PackageCheck,
-  XCircle, Save, Send, Mail, MailCheck, MessageSquareText, Plus,
-  Package, Loader2, Check, ChevronDown, ChevronUp, Trash2, RefreshCw, ListChecks, Search,
+  FileDown, CheckCircle, Truck, PackageCheck, Send, Mail, MailCheck, Plus,
+  Loader2, Check, ChevronDown, ChevronUp, RefreshCw,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,9 @@ import ShareToChat from '@/components/ShareToChat';
 import RecordThread from '@/components/RecordThread';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Segmented } from '@/components/ui/segmented';
+import { TabBar } from '@/components/ui/tab-bar';
 import { DataTable } from '@/components/ui/data-table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { confirmOrder, shipOrder, completeOrder, cancelOrder, updateOrderItems, sendShipmentNotification } from '@/actions/orders';
@@ -29,7 +31,19 @@ import {
 } from '@/actions/shipments';
 import dayjs from 'dayjs';
 import { confirmDialog } from '@/lib/confirmDialog';
+import { formatMoney } from '@/lib/money';
+import { cn } from '@/lib/utils';
+import AmountRows from '@/components/AmountRows';
 import DetailHeader from '@/components/DetailHeader';
+import EmptyState from '@/components/EmptyState';
+import HeroPanel from '@/components/HeroPanel';
+import InfoRows from '@/components/InfoRows';
+import Panel from '@/components/Panel';
+import SearchInput from '@/components/SearchInput';
+import StepTrack from '@/components/StepTrack';
+import UnsavedBar from '@/components/UnsavedBar';
+import { QUOTATION_STATUS_LABEL, QUOTATION_STATUS_VARIANT, type QuotationStatus } from '../../quotations/quotationStatus';
+import { ORDER_STATUS_LABEL, ORDER_STATUS_VARIANT } from '../orderStatus';
 
 // ── 타입 ──
 
@@ -56,7 +70,7 @@ interface QuotationItem {
 interface Quotation {
   id: string;
   number: string;
-  status: string;
+  status: QuotationStatus;
   issued_at: string;
   quotation_items: QuotationItem[];
 }
@@ -84,24 +98,6 @@ interface Order {
 
 interface Props { order: Order; }
 
-const statusLabel: Record<OrderStatus, string> = {
-  pending: '접수',
-  confirmed: '확정',
-  shipped: '출고지시',
-  packed: '집하완료',
-  completed: '출하완료',
-  cancelled: '취소',
-};
-
-const statusVariant: Record<OrderStatus, 'outline' | 'default' | 'secondary' | 'destructive'> = {
-  pending: 'outline',
-  confirmed: 'default',
-  shipped: 'secondary',
-  packed: 'secondary',
-  completed: 'secondary',
-  cancelled: 'destructive',
-};
-
 interface EditableItem {
   id: string;
   product_id: string;
@@ -111,13 +107,15 @@ interface EditableItem {
   unit_price: string;
 }
 
-// 탭 매핑: 각 상태가 어떤 탭에 속하는지
-const STATUS_STEPS: { status: OrderStatus; label: string; tab: TabId }[] = [
-  { status: 'pending', label: '접수', tab: 'order' },
-  { status: 'confirmed', label: '확정', tab: 'order' },
-  { status: 'shipped', label: '출고지시', tab: 'shipment' },
-  { status: 'packed', label: '집하완료', tab: 'shipment' },
-  { status: 'completed', label: '출하완료', tab: 'shipment' },
+// 진행 단계 순서. 출고지시부터는 '출고와 시리얼' 탭을 먼저 연다
+const STEPS: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'packed', 'completed'];
+const STEP_LABELS = STEPS.map((status) => ORDER_STATUS_LABEL[status]);
+
+const SERIAL_LEVELS: [SerialLevel, string][] = [
+  ['L0', 'L0 시리얼 추적 안 함'],
+  ['L1', 'L1 출고 후 매칭'],
+  ['L2', 'L2 출고 목록 지정'],
+  ['L3', 'L3 물류팀이 개별 입력'],
 ];
 
 // ── 시리얼 관련 타입 ──
@@ -184,7 +182,7 @@ export default function OrderDetailClient({ order }: Props) {
   const notified = !!shipment?.notified_at;
 
   // 탭 상태: 현재 상태에 맞는 탭으로 초기화
-  const currentStepIdx = STATUS_STEPS.findIndex((s) => s.status === order.status);
+  const currentStepIdx = STEPS.indexOf(order.status);
   const initialTab: TabId = currentStepIdx >= 2 ? 'shipment' : 'order';
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
@@ -245,13 +243,13 @@ export default function OrderDetailClient({ order }: Props) {
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-sm">{row.original.product_name}</p>
-          <p className="text-xs text-gray-400 font-mono">{row.original.barcode}</p>
+          <p className="text-[13px] text-gray-500">{row.original.barcode}</p>
         </div>
       ),
     },
     {
       accessorKey: 'unit_price',
-      header: () => <span className="flex justify-end">단가</span>,
+      header: () => <span className="block w-full text-right">단가</span>,
       enableSorting: false,
       cell: ({ row }) => {
         const index = editItems.findIndex((i) => i.id === row.original.id);
@@ -259,9 +257,9 @@ export default function OrderDetailClient({ order }: Props) {
         return (
           <div className="text-right">
             {editable ? (
-              <Input type="number" min={0} value={row.original.unit_price} onChange={(e) => updateEditItem(index, 'unit_price', e.target.value)} className="h-8 text-right text-sm w-28 ml-auto" />
+              <Input type="number" min={0} value={row.original.unit_price} onChange={(e) => updateEditItem(index, 'unit_price', e.target.value)} aria-label={`${row.original.product_name} 단가`} className="ml-auto h-9 w-28 text-right" />
             ) : (
-              <span className="text-sm">{'\u20A9'}{price.toLocaleString()}</span>
+              <span className="tabular-nums">{formatMoney(price)}</span>
             )}
           </div>
         );
@@ -269,7 +267,7 @@ export default function OrderDetailClient({ order }: Props) {
     },
     {
       accessorKey: 'quantity',
-      header: () => <span className="flex justify-end">수량</span>,
+      header: () => <span className="block w-full text-right">수량</span>,
       enableSorting: false,
       cell: ({ row }) => {
         const index = editItems.findIndex((i) => i.id === row.original.id);
@@ -277,7 +275,7 @@ export default function OrderDetailClient({ order }: Props) {
         return (
           <div className="text-right">
             {editable ? (
-              <Input type="number" min={1} value={row.original.quantity} onChange={(e) => updateEditItem(index, 'quantity', e.target.value)} className="h-8 text-right text-sm w-20 ml-auto" />
+              <Input type="number" min={1} value={row.original.quantity} onChange={(e) => updateEditItem(index, 'quantity', e.target.value)} aria-label={`${row.original.product_name} 수량`} className="ml-auto h-9 w-20 text-right" />
             ) : (
               <span className="text-sm">{qty}</span>
             )}
@@ -287,12 +285,12 @@ export default function OrderDetailClient({ order }: Props) {
     },
     {
       id: 'subtotal',
-      header: () => <span className="flex justify-end">소계</span>,
+      header: () => <span className="block w-full text-right">소계</span>,
       enableSorting: false,
       cell: ({ row }) => {
         const qty = parseInt(row.original.quantity, 10) || 0;
         const price = parseFloat(row.original.unit_price) || 0;
-        return <div className="text-right text-sm font-medium">{'\u20A9'}{(qty * price).toLocaleString()}</div>;
+        return <div className="text-right font-medium tabular-nums">{formatMoney(qty * price)}</div>;
       },
     },
   ], [editable, editItems]);
@@ -313,31 +311,28 @@ export default function OrderDetailClient({ order }: Props) {
       enableSorting: false,
       cell: ({ row }) => {
         const product = row.original.products as unknown as { name: string; barcode: string } | null;
-        return <span className="text-xs font-mono text-gray-500">{product?.barcode ?? '-'}</span>;
+        return <span className="text-[13px] text-gray-600">{product?.barcode ?? '-'}</span>;
       },
     },
     {
       accessorKey: 'quantity',
-      header: () => <span className="flex justify-center">수량</span>,
-      size: 70,
+      header: () => <span className="block w-full text-right">수량</span>,
       enableSorting: false,
-      cell: ({ row }) => <div className="text-center">{row.original.quantity}</div>,
+      cell: ({ row }) => <div className="text-right tabular-nums">{row.original.quantity}</div>,
     },
     {
       accessorKey: 'unit_price',
-      header: () => <span className="flex justify-center">단가</span>,
-      size: 100,
+      header: () => <span className="block w-full text-right">단가</span>,
       enableSorting: false,
-      cell: ({ row }) => <div className="text-center text-sm">{row.original.unit_price?.toLocaleString() ?? '-'}</div>,
+      cell: ({ row }) => <div className="text-right tabular-nums">{formatMoney(row.original.unit_price ?? 0)}</div>,
     },
     {
       id: 'amount',
-      header: () => <span className="flex justify-center">금액</span>,
-      size: 110,
+      header: () => <span className="block w-full text-right">금액</span>,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="text-center text-sm font-medium">
-          {((row.original.quantity ?? 0) * (row.original.unit_price ?? 0)).toLocaleString()}
+        <div className="text-right font-medium tabular-nums">
+          {formatMoney((row.original.quantity ?? 0) * (row.original.unit_price ?? 0))}
         </div>
       ),
     },
@@ -354,21 +349,21 @@ export default function OrderDetailClient({ order }: Props) {
       id: 'barcode',
       header: '바코드',
       enableSorting: false,
-      cell: ({ row }) => <span className="text-xs font-mono">{row.original.inventory_items?.unit_barcode ?? '-'}</span>,
+      cell: ({ row }) => <span className="text-[13px]">{row.original.inventory_items?.unit_barcode ?? '-'}</span>,
     },
     {
       id: 'manufacturer_serial',
       header: '제조사 시리얼',
       enableSorting: false,
-      cell: ({ row }) => <span className="text-xs font-mono text-gray-500">{row.original.inventory_items?.manufacturer_serial ?? '-'}</span>,
+      cell: ({ row }) => <span className="text-[13px] text-gray-600">{row.original.inventory_items?.manufacturer_serial ?? '-'}</span>,
     },
     {
       id: 'assignment',
-      header: () => <span className="flex justify-end">배정</span>,
+      header: () => <span className="block w-full text-right">배정</span>,
       enableSorting: false,
       cell: ({ row }) => (
         <div className="text-right">
-          <Badge variant="outline" className="text-[10px]">
+          <Badge variant="secondary">
             {row.original.assigned_by === 'auto' ? 'FIFO' : row.original.assigned_by ?? '-'}
           </Badge>
         </div>
@@ -436,13 +431,13 @@ export default function OrderDetailClient({ order }: Props) {
         id: 'manufacturer_serial',
         header: '시리얼',
         enableSorting: false,
-        cell: ({ row }) => <span className="font-mono">{row.original.manufacturer_serial ?? <span className="text-gray-300">—</span>}</span>,
+        cell: ({ row }) => row.original.manufacturer_serial ?? '-',
       },
       {
         id: 'unit_barcode',
         header: '개별 바코드',
         enableSorting: false,
-        cell: ({ row }) => <span className="font-mono">{row.original.unit_barcode ?? (row.original.kind === 'assigned' && !row.original.unit_barcode ? `수량 ${row.original.quantity}개` : <span className="text-gray-300">—</span>)}</span>,
+        cell: ({ row }) => row.original.unit_barcode ?? (row.original.kind === 'assigned' ? `수량 ${row.original.quantity}개` : '-'),
       },
       {
         id: 'lot',
@@ -538,8 +533,8 @@ export default function OrderDetailClient({ order }: Props) {
   }
 
   async function handleConfirm() {
-    if (!await confirmDialog('발주를 확정하면 재고가 차감됩니다. 진행하시겠습니까?')) return;
-    handleAction(() => confirmOrder(order.id), '발주가 확정되었습니다 (재고 차감 완료)');
+    if (!await confirmDialog('수주를 확정하면 재고가 차감됩니다. 진행하시겠습니까?')) return;
+    handleAction(() => confirmOrder(order.id), '수주가 확정되었습니다 (재고 차감 완료)');
   }
 
   function handleShip() { setShipDialogOpen(true); }
@@ -564,10 +559,10 @@ export default function OrderDetailClient({ order }: Props) {
 
   async function handleCancel() {
     const msg = order.status === 'confirmed'
-      ? '확정된 발주를 취소하면 재고가 복원됩니다. 취소하시겠습니까?'
-      : '발주를 취소하시겠습니까?';
+      ? '확정된 수주를 취소하면 재고가 복원됩니다. 취소하시겠습니까?'
+      : '수주를 취소하시겠습니까?';
     if (!await confirmDialog(msg)) return;
-    handleAction(() => cancelOrder(order.id), '발주가 취소되었습니다');
+    handleAction(() => cancelOrder(order.id), '수주가 취소되었습니다');
   }
 
   function handleCreateQuotation() {
@@ -608,7 +603,7 @@ export default function OrderDetailClient({ order }: Props) {
     startTransition(async () => {
       const result = await updateOrderItems(order.id, parsed);
       if (result.error) toast.error(result.error);
-      else { toast.success('발주 항목이 수정되었습니다 (견적서 동기화 완료)'); setDirty(false); router.refresh(); }
+      else { toast.success('수주 항목이 수정되었습니다 (견적서 동기화 완료)'); setDirty(false); router.refresh(); }
     });
   }
 
@@ -894,565 +889,439 @@ export default function OrderDetailClient({ order }: Props) {
       .reduce((sum, a) => sum + a.quantity, 0);
   }
 
-  // ── 프로그레스바 클릭 가능 여부 ──
-  function canClickStep(stepIdx: number): boolean {
-    if (order.status === 'cancelled') return false;
-    return stepIdx <= currentStepIdx;
-  }
-
-  function handleStepClick(stepIdx: number) {
-    if (!canClickStep(stepIdx)) return;
-    const step = STATUS_STEPS[stepIdx];
-    setActiveTab(step.tab);
-  }
-
   // ── 렌더 ──
 
+  const isCancelled = order.status === 'cancelled';
+  const contact = order.companies;
+  const threadLabel = order.order_number ?? `${order.companies?.name ?? ''} 수주`;
+
   return (
-    <div className="space-y-4">
-      {/* 헤더 */}
+    <div className="space-y-5">
       <DetailHeader
         backHref="/orders"
         backLabel="수주 관리"
-        title={`${order.companies?.name ?? '-'} 발주`}
-        badges={<Badge variant={statusVariant[order.status]}>{statusLabel[order.status]}</Badge>}
+        title={order.companies?.name ?? '-'}
+        badges={<Badge variant={ORDER_STATUS_VARIANT[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>}
         meta={
           <>
-            {order.order_number && <span className="mr-3 font-mono">{order.order_number}</span>}
-            {dayjs(order.created_at).format('YYYY-MM-DD HH:mm')}
+            {order.order_number && <span className="mr-3">{order.order_number}</span>}
+            {dayjs(order.created_at).format('YYYY.MM.DD HH:mm')} 접수
           </>
         }
       >
-        <ShareToChat
-          entityType="order"
-          entityId={order.id}
-          label={order.order_number ?? `${order.companies?.name ?? ''} 발주`}
-        />
+        <ShareToChat entityType="order" entityId={order.id} label={threadLabel} />
+        {(order.status === 'pending' || order.status === 'confirmed') && (
+          <Button variant="outline" onClick={handleCancel} disabled={isPending} className="h-11 text-red-700 hover:text-red-800 sm:h-9">
+            수주 취소
+          </Button>
+        )}
         {order.status === 'pending' && (
-          <>
-            <Button size="sm" onClick={handleConfirm} disabled={isPending}>
-              <CheckCircle size={14} /> 발주 확정
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleCancel} disabled={isPending} className="text-red-500 hover:text-red-600">
-              <XCircle size={14} /> 취소
-            </Button>
-          </>
+          <Button onClick={handleConfirm} disabled={isPending} className="h-11 sm:h-9">
+            <CheckCircle size={15} /> 수주 확정
+          </Button>
         )}
         {order.status === 'confirmed' && (
-          <>
-            <Button size="sm" onClick={handleShip} disabled={isPending}>
-              <Truck size={14} /> 출고 지시
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleCancel} disabled={isPending} className="text-red-500 hover:text-red-600">
-              <XCircle size={14} /> 취소
-            </Button>
-          </>
+          <Button onClick={handleShip} disabled={isPending} className="h-11 sm:h-9">
+            <Truck size={15} /> 출고 지시
+          </Button>
         )}
         {order.status === 'packed' && (
-          <Button size="sm" onClick={handleComplete} disabled={isPending}>
-            <PackageCheck size={14} /> 출하 완료
+          <Button onClick={handleComplete} disabled={isPending} className="h-11 sm:h-9">
+            <PackageCheck size={15} /> 출하 완료
           </Button>
         )}
         {order.status === 'completed' && (
           notified ? (
-            <Button size="sm" variant="outline" disabled className="text-green-600">
-              <MailCheck size={14} /> 발송 완료
+            <Button variant="outline" disabled className="h-11 text-emerald-700 sm:h-9">
+              <MailCheck size={15} /> 출하 알림 보냄
             </Button>
           ) : (
-            <Button size="sm" onClick={handleSendShipmentNotification} disabled={isPending}>
-              <Mail size={14} /> 출하알림 발송
+            <Button onClick={handleSendShipmentNotification} disabled={isPending} className="h-11 sm:h-9">
+              <Mail size={15} /> 출하 알림 보내기
             </Button>
           )
         )}
       </DetailHeader>
+
+      <HeroPanel
+        label="합계 (부가세 포함)"
+        headline={formatMoney(subtotal + tax)}
+        note={order.confirmed_at ? `${dayjs(order.confirmed_at).format('M월 D일 HH:mm')} 확정` : isCancelled ? undefined : '아직 확정하지 않았습니다'}
+      >
+        {isCancelled
+          ? <p className="text-sm text-blue-100">취소된 수주입니다</p>
+          : <StepTrack label="수주 진행 단계" steps={STEP_LABELS} current={currentStepIdx} />}
+      </HeroPanel>
 
       {/* 승인 워크플로우 — 확정 대기중일 때만 의미 있음 */}
       {order.status === 'pending' && (
         <ApprovalPanel
           entityType="order"
           entityId={order.id}
-          entityLabel={order.order_number ?? `${order.companies?.name ?? ''} 발주`}
+          entityLabel={threadLabel}
           onChange={() => router.refresh()}
         />
       )}
 
-      {/* 프로그레스바 (클릭 가능 탭) */}
-      <div className="flex items-center gap-0 text-xs">
-        {STATUS_STEPS.map((step, i) => {
-          const reached = currentStepIdx >= i;
-          const isCancelled = order.status === 'cancelled';
-          const isActiveTab = activeTab === step.tab;
-          const clickable = canClickStep(i) && !isCancelled;
-
-          return (
-            <div key={step.status} className="flex items-center">
-              {i > 0 && <div className={`w-8 h-0.5 ${reached && !isCancelled ? 'bg-primary' : 'bg-gray-200'}`} />}
-              <button
-                type="button"
-                disabled={!clickable}
-                onClick={() => handleStepClick(i)}
-                className={`px-3 py-1 rounded-full border transition-colors ${
-                  reached && !isCancelled
-                    ? isActiveTab
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-gray-700 text-gray-200 border-gray-700 hover:bg-gray-800 cursor-pointer'
-                    : 'bg-white text-gray-400 border-gray-200'
-                } ${!clickable ? 'cursor-default' : ''}`}
-              >
-                {step.label}
-              </button>
-            </div>
-          );
-        })}
-        {order.status === 'cancelled' && (
-          <>
-            <div className="w-8 h-0.5 bg-red-200" />
-            <div className="px-3 py-1 rounded-full border bg-red-100 text-red-600 border-red-200">
-              취소
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* 확정일 */}
-      {order.confirmed_at && (
-        <p className="text-xs text-gray-400">
-          확정일: {dayjs(order.confirmed_at).format('YYYY-MM-DD HH:mm')}
-        </p>
-      )}
-
-      {/* ═══════════ 탭 컨텐츠 ═══════════ */}
+      <TabBar
+        label="수주 상세 화면"
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={[{ key: 'order', label: '주문 내용' }, { key: 'shipment', label: '출고와 시리얼' }]}
+      />
 
       {activeTab === 'order' && (
-        <>
-          {/* 담당자 정보 */}
-          <div className="grid grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-base">수주 담당자</CardTitle></CardHeader>
-              <CardContent>
-                {order.confirmed_by ? (
-                  <div className="text-sm">
-                    <p className="font-medium">{order.confirmed_by.split('@')[0]}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{order.confirmed_by}</p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-gray-400">확정 시 자동 배정</p>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-base">거래처 발주 담당자</CardTitle></CardHeader>
-              <CardContent>
-                {order.companies && (order.companies.contact_name || order.companies.contact_phone || order.companies.contact_email) ? (
-                  <div className="flex gap-6 text-sm">
-                    {order.companies.contact_name && (
-                      <div>
-                        <p className="text-xs text-gray-500">담당자</p>
-                        <p className="font-medium">
-                          {order.companies.contact_name}
-                          {order.companies.contact_position && <span className="text-gray-400 ml-1">({order.companies.contact_position})</span>}
-                        </p>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
+          <div className="min-w-0 space-y-5">
+            <Panel title="수주 항목" caption={`${editItems.length}종`} flush>
+              <DataTable
+                columns={orderItemColumns}
+                data={editItems}
+                emptyMessage="수주 항목이 없습니다"
+                renderCard={(item) => {
+                  const index = editItems.findIndex((i) => i.id === item.id);
+                  const amount = (parseInt(item.quantity, 10) || 0) * (parseFloat(item.unit_price) || 0);
+                  return (
+                    <>
+                      <p className="text-sm font-medium text-gray-900">{item.product_name}</p>
+                      <p className="text-[13px] text-gray-500">{item.barcode}</p>
+                      <div className="mt-2 flex items-end gap-2">
+                        {editable ? (
+                          <>
+                            <label className="w-28 text-[13px] text-gray-500">
+                              단가
+                              <Input type="number" min={0} value={item.unit_price} onChange={(e) => updateEditItem(index, 'unit_price', e.target.value)} className="mt-1 h-11 text-right text-gray-900" />
+                            </label>
+                            <label className="w-20 text-[13px] text-gray-500">
+                              수량
+                              <Input type="number" min={1} value={item.quantity} onChange={(e) => updateEditItem(index, 'quantity', e.target.value)} className="mt-1 h-11 text-right text-gray-900" />
+                            </label>
+                          </>
+                        ) : (
+                          <span className="text-[13px] text-gray-600">{formatMoney(parseFloat(item.unit_price) || 0)}, {item.quantity}개</span>
+                        )}
+                        <span className={cn('ml-auto text-sm font-semibold text-gray-900 tabular-nums', editable && 'pb-3')}>{formatMoney(amount)}</span>
                       </div>
-                    )}
-                    {order.companies.contact_phone && (
-                      <div><p className="text-xs text-gray-500">연락처</p><p className="font-medium">{order.companies.contact_phone}</p></div>
-                    )}
-                    {order.companies.contact_email && (
-                      <div><p className="text-xs text-gray-500">이메일</p><p className="font-medium">{order.companies.contact_email}</p></div>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-sm text-gray-400">담당자 정보 없음</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                    </>
+                  );
+                }}
+              />
+              <div className="border-t border-gray-100 px-5 py-4">
+                <AmountRows
+                  className="ml-auto sm:max-w-xs"
+                  rows={[
+                    { label: '공급가액', value: formatMoney(subtotal) },
+                    { label: '부가세 10%', value: formatMoney(tax) },
+                    { label: '합계', value: formatMoney(subtotal + tax), tone: 'total' },
+                  ]}
+                />
+              </div>
+            </Panel>
 
-          {/* 발주 항목 */}
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base">발주 항목</CardTitle>
-                {editable && dirty && (
-                  <Button onClick={handleSaveItems} disabled={isPending} size="sm" className="h-8 gap-1">
-                    <Save size={14} /> 변경사항 저장
-                  </Button>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <DataTable columns={orderItemColumns} data={editItems} emptyMessage="발주 항목이 없습니다" />
-              <div className="px-4 py-3 border-t space-y-1 text-right">
-                <div className="flex justify-between text-sm text-gray-500"><span>공급가액</span><span>₩{subtotal.toLocaleString()}</span></div>
-                <div className="flex justify-between text-sm text-gray-500"><span>부가세 (10%)</span><span>₩{tax.toLocaleString()}</span></div>
-                <div className="flex justify-between text-base font-bold"><span>합계</span><span>₩{(subtotal + tax).toLocaleString()}</span></div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* 요청사항 */}
-          <Card className={order.notes ? 'border-amber-300 bg-amber-50' : ''}>
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <MessageSquareText size={16} className={order.notes ? 'text-amber-600' : 'text-gray-400'} />
-                <CardTitle className="text-base">요청사항</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {order.notes ? (
-                <p className="text-sm whitespace-pre-wrap text-amber-900">{order.notes}</p>
-              ) : (
-                <p className="text-sm text-gray-400">요청사항 없음</p>
+            <Panel
+              title="견적서"
+              caption={quotations.length > 0 ? `${quotations.length}건` : undefined}
+              action={!isCancelled && (
+                <Button size="sm" variant="outline" onClick={handleCreateQuotation} disabled={isPending} className="h-11 sm:h-8">
+                  <Plus size={14} /> 견적서 작성
+                </Button>
               )}
-            </CardContent>
-          </Card>
-
-          {/* 견적서 */}
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base">견적서 {quotations.length > 0 && <span className="text-gray-400 font-normal">({quotations.length})</span>}</CardTitle>
-                {order.status !== 'cancelled' && (
-                  <Button size="sm" variant="outline" onClick={handleCreateQuotation} disabled={isPending} className="h-8 text-xs">
-                    <Plus size={14} /> 견적서 작성
-                  </Button>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {quotations.length > 0 ? (
-                <div className="space-y-3">
-                  {quotations.map((q) => {
-                    const qStatusLabel = q.status === 'confirmed' ? '확정' : q.status === 'sent' ? '발송' : '초안';
-                    const qStatusVariant = q.status === 'confirmed' ? 'default' as const : q.status === 'sent' ? 'secondary' as const : 'outline' as const;
-                    return (
-                      <div key={q.id} className="flex items-center justify-between py-2 border-b last:border-b-0">
-                        <div className="flex items-center gap-3">
-                          <button onClick={() => router.push(`/quotations/${q.id}`)} className="text-sm font-medium font-mono text-blue-600 hover:underline">{q.number}</button>
-                          <Badge variant={qStatusVariant} className="text-xs">{qStatusLabel}</Badge>
-                          <span className="text-xs text-gray-400">{dayjs(q.issued_at).format('YYYY-MM-DD HH:mm')}</span>
-                        </div>
-                        <div className="flex gap-1.5">
-                          <a href={`/api/quotations/${q.id}/pdf`} target="_blank" rel="noreferrer">
-                            <Button size="sm" variant="outline" className="h-7 text-xs"><FileDown size={12} /> PDF 다운로드</Button>
-                          </a>
-                          {order.status !== 'cancelled' && q.status !== 'confirmed' && (
-                            <Button size="sm" className="h-7 text-xs" onClick={() => handleSendQuotationEmail(q.id)} disabled={isPending}>
-                              <Send size={12} /> 이메일 발송
+            >
+              {quotations.length === 0 ? (
+                <p className="text-sm text-gray-500">견적서를 작성하면 수주 항목이 그대로 복사됩니다.</p>
+              ) : (
+                <>
+                  <ul className="divide-y divide-gray-100">
+                    {quotations.map((q) => (
+                      <li key={q.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 first:pt-0">
+                        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <Link href={`/quotations/${q.id}`} className="text-sm font-medium text-blue-700 hover:underline">{q.number}</Link>
+                          <Badge variant={QUOTATION_STATUS_VARIANT[q.status]}>{QUOTATION_STATUS_LABEL[q.status]}</Badge>
+                          <span className="text-[13px] text-gray-500">{dayjs(q.issued_at).format('YYYY.MM.DD HH:mm')}</span>
+                        </span>
+                        <span className="flex gap-2">
+                          <Button asChild size="sm" variant="outline" className="h-11 sm:h-8">
+                            <a href={`/api/quotations/${q.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> PDF</a>
+                          </Button>
+                          {!isCancelled && q.status !== 'confirmed' && (
+                            <Button size="sm" variant="outline" className="h-11 sm:h-8" onClick={() => handleSendQuotationEmail(q.id)} disabled={isPending}>
+                              <Send size={14} /> 이메일 발송
                             </Button>
                           )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {quotationSummary && (
-                    <div className="mt-3 pt-3 border-t border-dashed space-y-1">
-                      <p className="text-xs text-gray-500 mb-2">최신 견적 합계 <span className="font-mono text-gray-400">({latestQuotation!.number})</span></p>
-                      <div className="flex justify-between text-sm text-gray-500"><span>제품 소계</span><span>₩{quotationSummary.productTotal.toLocaleString()}</span></div>
-                      {quotationSummary.customTotal > 0 && <div className="flex justify-between text-sm text-gray-500"><span>기타 비용</span><span>₩{quotationSummary.customTotal.toLocaleString()}</span></div>}
-                      {quotationSummary.discountTotal < 0 && <div className="flex justify-between text-sm text-red-500"><span>할인</span><span>-₩{Math.abs(quotationSummary.discountTotal).toLocaleString()}</span></div>}
-                      <div className="flex justify-between text-sm text-gray-500"><span>부가세 (10%)</span><span>₩{quotationSummary.taxAmount.toLocaleString()}</span></div>
-                      <div className="flex justify-between text-base font-bold pt-1 border-t"><span>청구 합계</span><span>₩{quotationSummary.total.toLocaleString()}</span></div>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {quotationSummary && latestQuotation && (
+                    <div className="mt-3 border-t border-gray-100 pt-4">
+                      <p className="mb-2 text-[13px] text-gray-500">최신 견적 {latestQuotation.number} 기준</p>
+                      <AmountRows
+                        className="ml-auto sm:max-w-xs"
+                        rows={[
+                          { label: '제품 소계', value: formatMoney(quotationSummary.productTotal) },
+                          ...(quotationSummary.customTotal > 0 ? [{ label: '기타 비용', value: formatMoney(quotationSummary.customTotal) }] : []),
+                          ...(quotationSummary.discountTotal < 0 ? [{ label: '할인', value: formatMoney(quotationSummary.discountTotal), tone: 'discount' as const }] : []),
+                          { label: '부가세 10%', value: formatMoney(quotationSummary.taxAmount) },
+                          { label: '청구 합계', value: formatMoney(quotationSummary.total), tone: 'total' },
+                        ]}
+                      />
                     </div>
                   )}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-400">견적서를 작성하면 발주 항목이 복사되어 초안이 생성됩니다.</p>
+                </>
               )}
-            </CardContent>
-          </Card>
-        </>
+            </Panel>
+          </div>
+
+          <div className="grid min-w-0 gap-5 md:grid-cols-3 xl:grid-cols-1">
+            <Panel title="요청사항" className={order.notes ? 'bg-amber-50' : undefined}>
+              <p className={cn('text-sm break-words whitespace-pre-wrap', order.notes ? 'text-amber-950' : 'text-gray-500')}>
+                {order.notes || '남긴 요청사항이 없습니다'}
+              </p>
+            </Panel>
+            <Panel title="거래처 담당자">
+              <InfoRows
+                rows={[
+                  { label: '이름', value: [contact?.contact_name, contact?.contact_position].filter(Boolean).join(', ') },
+                  { label: '연락처', value: contact?.contact_phone },
+                  { label: '이메일', value: contact?.contact_email },
+                ]}
+              />
+              {contact && (
+                <Link href={`/companies/${contact.id}`} className="mt-3 inline-flex min-h-11 items-center text-[13px] font-medium text-blue-700 hover:underline sm:min-h-0">
+                  거래처 정보 보기
+                </Link>
+              )}
+            </Panel>
+            <Panel title="수주 담당자">
+              {order.confirmed_by ? (
+                <InfoRows rows={[{ label: '이름', value: order.confirmed_by.split('@')[0] }, { label: '이메일', value: order.confirmed_by }]} />
+              ) : (
+                <p className="text-sm text-gray-500">확정하는 사람이 담당자가 됩니다</p>
+              )}
+            </Panel>
+          </div>
+        </div>
       )}
 
-      {activeTab === 'shipment' && (
+      {activeTab === 'shipment' && !shipment && (
+        <Panel>
+          <EmptyState title="아직 출고를 지시하지 않았습니다" description="수주를 확정한 뒤 출고 지시를 누르면 시리얼을 배정할 수 있습니다." className="py-8" />
+        </Panel>
+      )}
+
+      {activeTab === 'shipment' && shipment && shipLoading && (
+        <Panel>
+          <p className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500">
+            <Loader2 size={16} className="animate-spin" /> 출고 정보를 불러오는 중
+          </p>
+        </Panel>
+      )}
+
+      {activeTab === 'shipment' && shipment && !shipLoading && (
         <>
-          {!shipment ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <p className="text-sm text-gray-500">출고 지시 전입니다</p>
-                <p className="text-xs text-gray-400 mt-1">발주를 확정한 후 출고 지시를 하세요</p>
-              </CardContent>
-            </Card>
-          ) : shipLoading ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <Loader2 size={24} className="animate-spin text-gray-400 mx-auto" />
-                <p className="text-sm text-gray-500 mt-2">로딩 중...</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <>
-              {/* 출고 품목 테이블 (모든 레벨 공통) */}
-              <Card>
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Package size={16} className="text-gray-500" />
-                      <CardTitle className="text-base">출고 품목</CardTitle>
-                    </div>
-                    <select
-                      value={shipSerial?.level ?? 'L0'}
-                      disabled={isPending}
-                      onChange={(e) => handleLevelChange(e.target.value as SerialLevel)}
-                      className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300 disabled:opacity-50"
-                    >
-                      <option value="L0">L0 — 시리얼 미추적</option>
-                      <option value="L1">L1 — 출고후 매칭</option>
-                      <option value="L2">L2 — 출고목록 지정</option>
-                      <option value="L3">L3 — 개별지정</option>
-                    </select>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <DataTable columns={shipmentItemColumns} data={shipOrderItems} emptyMessage="출고 품목이 없습니다" />
-                </CardContent>
-              </Card>
+          <Panel
+            title="출고 품목"
+            flush
+            action={
+              <select
+                aria-label="시리얼 추적 방식"
+                value={shipSerial?.level ?? 'L0'}
+                disabled={isPending}
+                onChange={(e) => handleLevelChange(e.target.value as SerialLevel)}
+                className="h-11 rounded-md border border-input bg-white px-3 text-sm disabled:opacity-50 sm:h-9"
+              >
+                {SERIAL_LEVELS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            }
+          >
+            <DataTable columns={shipmentItemColumns} data={shipOrderItems} emptyMessage="출고 품목이 없습니다" />
+          </Panel>
 
-              {/* L3: 물류팀 입력 현황 (뷰 전용) */}
-              {shipSerial?.level === 'L3' && assignedSerials.length > 0 && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">
-                      물류팀 입력 현황 ({assignedSerials.length}건)
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    <DataTable columns={l3AssignedColumns} data={assignedSerials} emptyMessage="배정된 시리얼이 없습니다" />
-                  </CardContent>
-                </Card>
-              )}
+          {/* L3: 물류팀 입력 현황 (뷰 전용) */}
+          {shipSerial?.level === 'L3' && assignedSerials.length > 0 && (
+            <Panel title="물류팀 입력 현황" caption={`${assignedSerials.length}건`} flush>
+              <DataTable columns={l3AssignedColumns} data={assignedSerials} emptyMessage="배정된 시리얼이 없습니다" />
+            </Panel>
+          )}
 
-              {/* L1/L2: 시리얼 매칭 & 배정 */}
-              {(shipSerial?.level === 'L1' || shipSerial?.level === 'L2') && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <ListChecks size={16} className="text-gray-500" />
-                        <CardTitle className="text-base">출고 시리얼 배정</CardTitle>
-                        <span className="text-xs text-gray-400">품목별 출고할 시리얼을 선택하세요</span>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-0 divide-y">
-                  {shipOrderItems.map((item) => {
-                    const product = item.products as unknown as ShipProduct | null;
-                    if (!product) return null;
+          {/* L1/L2: 시리얼 매칭 & 배정 */}
+          {(shipSerial?.level === 'L1' || shipSerial?.level === 'L2') && (
+            <Panel
+              title="시리얼 배정"
+              caption={`${assignedSerials.reduce((s, a) => s + a.quantity, 0)} / ${shipOrderItems.reduce((s, i) => s + i.quantity, 0)}개 배정함`}
+              flush
+            >
+              <div className="divide-y divide-gray-100 border-t border-gray-100">
+                {shipOrderItems.map((item) => {
+                  const product = item.products;
+                  if (!product) return null;
 
-                    const serialMode = product.serial_mode ?? 'pool';
-                    const isExpanded = expandedProduct === product.id;
-                    const assignedCount = getAssignedCountForProduct(product.id);
-                    const remaining = item.quantity - assignedCount;
-                    const isComplete = remaining <= 0;
-                    const productAssigned = assignedSerials.filter((a) => a.products?.id === product.id);
+                  const serialMode = product.serial_mode ?? 'pool';
+                  const isExpanded = expandedProduct === product.id;
+                  const assignedCount = getAssignedCountForProduct(product.id);
+                  const remaining = item.quantity - assignedCount;
+                  const isComplete = remaining <= 0;
+                  const productAssigned = assignedSerials.filter((a) => a.products?.id === product.id);
+                  const localRemaining = item.quantity - checkedSerials.size;
+                  const newlyChecked = [...checkedSerials].filter((id) => !originalChecked.has(id)).length;
+                  const newlyUnchecked = [...originalChecked].filter((id) => !checkedSerials.has(id)).length;
+                  const inputCount = serialText.split(/[\n,]+/).filter((l) => l.trim()).length;
 
-                    return (
-                      <div key={item.id} className={isComplete ? 'bg-green-50/30' : ''}>
-                        {/* 제품 헤더 */}
-                        <button
-                          type="button"
-                          onClick={() => serialMode !== 'none' ? handleExpandProduct(product.id) : undefined}
-                          className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="font-medium text-gray-900">{product.name}</span>
-                            <Badge variant="outline" className="text-xs">
-                              {serialMode === 'none' ? '수량관리' : serialMode === 'pool' ? '자체시리얼' : '제조사시리얼'}
-                            </Badge>
-                            <span className="text-sm text-gray-500">주문: {item.quantity}개</span>
-                            {isComplete && <Check size={16} className="text-green-500" />}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${isComplete ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                              배정 {assignedCount}/{item.quantity}
-                            </span>
-                            {serialMode !== 'none' && (isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />)}
-                          </div>
-                        </button>
+                  return (
+                    <div key={item.id}>
+                      <button
+                        type="button"
+                        aria-expanded={serialMode !== 'none' ? isExpanded : undefined}
+                        onClick={() => (serialMode !== 'none' ? handleExpandProduct(product.id) : undefined)}
+                        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[#f5f7fb]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-gray-900">{product.name}</span>
+                          <span className="block text-[13px] text-gray-500">
+                            {serialMode === 'none' ? '수량만 관리' : serialMode === 'pool' ? '자체 시리얼' : '제조사 시리얼'}, 주문 {item.quantity}개
+                          </span>
+                        </span>
+                        <span className="flex flex-shrink-0 items-center gap-2">
+                          <Badge variant={isComplete ? 'success' : 'warning'}>
+                            {isComplete && <Check />} {assignedCount} / {item.quantity}
+                          </Badge>
+                          {serialMode !== 'none' && (isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />)}
+                        </span>
+                      </button>
 
-                        {/* none 모드: 수량 배정 */}
-                        {serialMode === 'none' && !isComplete && (
-                          <div className="px-4 py-3 border-t bg-gray-50/50">
-                            <Button size="sm" variant="outline" className="h-8 text-xs" disabled={isPending} onClick={() => handleAssignQuantity(product.id, item.quantity)}>
-                              <Check size={12} /> 수량 배정 ({item.quantity}개)
-                            </Button>
-                          </div>
-                        )}
+                      {/* none 모드: 수량 배정 */}
+                      {serialMode === 'none' && !isComplete && (
+                        <div className="px-5 pb-4">
+                          <Button size="sm" variant="outline" className="h-11 sm:h-8" disabled={isPending} onClick={() => handleAssignQuantity(product.id, item.quantity)}>
+                            <Check size={14} /> {item.quantity}개 배정
+                          </Button>
+                        </div>
+                      )}
 
-                        {/* 시리얼 배정 영역 */}
-                        {isExpanded && serialMode !== 'none' && (
-                          <div className="border-t space-y-0">
-                            {/* 탭 + 검색 */}
-                            <div className="flex items-center justify-between px-4 py-2 bg-gray-50/50">
-                              <div className="flex items-center gap-1">
-                                <button type="button" onClick={() => setInputMode('select')} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${inputMode === 'select' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}>
-                                  목록 선택
-                                </button>
-                                {(() => {
-                                  const localCheckedCount = checkedSerials.size;
-                                  const localRemaining = item.quantity - localCheckedCount;
-                                  return localRemaining > 0 ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const sorted = [...availableSerials].sort((a, b) => a.serial_number - b.serial_number);
-                                      const unchecked = sorted.filter((s) => !checkedSerials.has(s.id));
-                                      const toCheck = unchecked.slice(0, localRemaining);
-                                      setCheckedSerials((prev) => {
-                                        const next = new Set(prev);
-                                        toCheck.forEach((s) => next.add(s.id));
-                                        return next;
-                                      });
-                                    }}
-                                    disabled={isPending}
-                                    className="px-3 py-1 rounded text-xs font-medium transition-colors text-gray-400 hover:text-gray-600 disabled:opacity-50"
-                                  >
-                                    FIFO
-                                  </button>
-                                  ) : null;
-                                })()}
-                                <button type="button" onClick={() => setInputMode('text')} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${inputMode === 'text' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}>
-                                  직접 입력
-                                </button>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                {inputMode === 'select' && (
-                                  <div className="relative">
-                                    <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
-                                    <input
-                                      type="text"
-                                      value={serialSearch}
-                                      onChange={(e) => setSerialSearch(e.target.value)}
-                                      placeholder="검색"
-                                      className="w-32 pl-7 pr-2 py-1 border rounded text-xs focus:outline-none focus:ring-1 focus:ring-gray-300"
-                                    />
-                                  </div>
-                                )}
-                                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-gray-400" disabled={loadingSerials} onClick={() => handleExpandProduct(product.id)}>
-                                  <RefreshCw size={12} className={loadingSerials ? 'animate-spin' : ''} />
+                      {isExpanded && serialMode !== 'none' && (
+                        <div className="bg-[#f7f9fc]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Segmented
+                                label="시리얼 입력 방법"
+                                value={inputMode}
+                                onChange={setInputMode}
+                                options={[['select', '목록에서 선택'], ['text', '직접 입력']]}
+                              />
+                              {inputMode === 'select' && localRemaining > 0 && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-11 sm:h-8"
+                                  disabled={isPending}
+                                  onClick={() => {
+                                    const sorted = [...availableSerials].sort((a, b) => a.serial_number - b.serial_number);
+                                    const toCheck = sorted.filter((s) => !checkedSerials.has(s.id)).slice(0, localRemaining);
+                                    setCheckedSerials((prev) => {
+                                      const next = new Set(prev);
+                                      toCheck.forEach((s) => next.add(s.id));
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  앞 번호부터 채우기
                                 </Button>
-                              </div>
+                              )}
                             </div>
+                            <div className="flex flex-1 items-center gap-1 sm:flex-none">
+                              {inputMode === 'select' && (
+                                <SearchInput value={serialSearch} onChange={setSerialSearch} placeholder="시리얼 검색" className="flex-1 sm:w-44" />
+                              )}
+                              <Button variant="ghost" size="sm" aria-label="시리얼 목록 새로고침" className="h-11 w-11 sm:h-9 sm:w-9" disabled={loadingSerials} onClick={() => handleExpandProduct(product.id)}>
+                                <RefreshCw size={14} className={loadingSerials ? 'animate-spin' : ''} />
+                              </Button>
+                            </div>
+                          </div>
 
-                            {inputMode === 'select' ? (
-                              <>
-                                {loadingSerials ? (
-                                  <div className="py-4 text-center"><Loader2 size={16} className="animate-spin text-gray-400 mx-auto" /></div>
-                                ) : (
-                                  <div className="max-h-72 overflow-y-auto text-xs">
-                                    <DataTable
-                                      columns={buildSerialColumns(serialMode, product.id)}
-                                      data={buildSerialRows(productAssigned, availableSerials)}
-                                      globalFilter={serialSearch}
-                                      emptyMessage={serialSearch ? '검색 결과 없음' : '가용 시리얼 없음'}
-                                    />
-                                  </div>
-                                )}
-                                {/* 배치 저장 바 */}
-                                {(() => {
-                                  const newlyChecked = [...checkedSerials].filter((id) => !originalChecked.has(id)).length;
-                                  const newlyUnchecked = [...originalChecked].filter((id) => !checkedSerials.has(id)).length;
-                                  const hasChanges = newlyChecked > 0 || newlyUnchecked > 0;
-                                  if (!hasChanges) return null;
-                                  return (
-                                    <div className="px-4 py-2 border-t bg-blue-50/50 flex items-center justify-between">
-                                      <span className="text-xs text-blue-600">
-                                        {newlyChecked > 0 && `+${newlyChecked}건 배정`}
-                                        {newlyChecked > 0 && newlyUnchecked > 0 && ', '}
-                                        {newlyUnchecked > 0 && `-${newlyUnchecked}건 해제`}
-                                      </span>
-                                      <Button size="sm" className="h-7 text-xs" disabled={isPending} onClick={() => handleBatchSave(product.id)}>
-                                        <Save size={12} /> 저장
-                                      </Button>
-                                    </div>
-                                  );
-                                })()}
-                              </>
-                            ) : (
-                              <div className="px-4 py-3 space-y-2">
-                                <p className="text-xs text-gray-500">제조사 시리얼 또는 개별 바코드를 입력하세요 (줄바꿈 또는 쉼표 구분)</p>
+                          {inputMode === 'select' ? (
+                            <>
+                              {loadingSerials ? (
+                                <div className="py-6 text-center"><Loader2 size={16} className="mx-auto animate-spin text-gray-400" /></div>
+                              ) : (
+                                <div className="max-h-80 overflow-y-auto bg-white">
+                                  <DataTable
+                                    columns={buildSerialColumns(serialMode, product.id)}
+                                    data={buildSerialRows(productAssigned, availableSerials)}
+                                    globalFilter={serialSearch}
+                                    emptyMessage={serialSearch ? '검색 결과가 없습니다' : '배정할 수 있는 시리얼이 없습니다'}
+                                  />
+                                </div>
+                              )}
+                              {(newlyChecked > 0 || newlyUnchecked > 0) && (
+                                <div className="flex items-center justify-between gap-3 border-t border-gray-100 bg-blue-50 px-5 py-2.5">
+                                  <span className="text-[13px] font-medium text-blue-800">
+                                    {[newlyChecked > 0 && `${newlyChecked}건 배정`, newlyUnchecked > 0 && `${newlyUnchecked}건 해제`].filter(Boolean).join(', ')} 예정
+                                  </span>
+                                  <Button size="sm" className="h-11 sm:h-8" disabled={isPending} onClick={() => handleBatchSave(product.id)}>저장</Button>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="space-y-2 px-5 pb-4">
+                              <label className="block text-[13px] text-gray-600">
+                                제조사 시리얼이나 개별 바코드를 줄바꿈 또는 쉼표로 나눠 적으세요
                                 <textarea
                                   value={serialText}
                                   onChange={(e) => setSerialText(e.target.value)}
                                   placeholder={'SN-001\nSN-002\nSN-003'}
-                                  className="w-full h-28 border rounded-lg px-3 py-2 text-xs font-mono resize-none focus:outline-none focus:ring-2 focus:ring-gray-300"
+                                  className="mt-1.5 h-28 w-full resize-none rounded-lg border border-input bg-white px-3 py-2 font-mono text-sm text-gray-900"
                                 />
-                                <div className="flex items-center justify-between">
-                                  {(() => {
-                                    const inputCount = serialText.trim() ? serialText.split(/[\n,]+/).filter((l) => l.trim()).length : 0;
-                                    const isOverOrUnder = inputCount > 0 && inputCount !== remaining;
-                                    return (
-                                      <span className={`text-xs ${inputCount === 0 ? 'text-gray-400' : isOverOrUnder ? 'text-amber-600' : 'text-gray-400'}`}>
-                                        {inputCount > 0 ? `${inputCount}건 입력됨 (잔여 ${remaining}개)` : ''}
-                                      </span>
-                                    );
-                                  })()}
-                                  <Button size="sm" className="h-7 text-xs" disabled={isPending || !serialText.trim()} onClick={() => handleTextAssign(product.id)}>
-                                    <Check size={12} /> 배정
-                                  </Button>
-                                </div>
+                              </label>
+                              <div className="flex items-center justify-between gap-3">
+                                <span className={cn('text-[13px]', inputCount > 0 && inputCount !== remaining ? 'text-amber-800' : 'text-gray-500')}>
+                                  {inputCount > 0 && `${inputCount}건 입력함, 남은 수량 ${remaining}개`}
+                                </span>
+                                <Button size="sm" className="h-11 sm:h-8" disabled={isPending || !serialText.trim()} onClick={() => handleTextAssign(product.id)}>배정</Button>
                               </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  </CardContent>
-
-                  {/* 배정 요약 */}
-                  <div className="px-4 py-2.5 border-t bg-gray-50 flex items-center justify-between text-xs text-gray-500">
-                    <span>
-                      총 배정: {assignedSerials.reduce((s, a) => s + a.quantity, 0)} /
-                      {shipOrderItems.reduce((s, i) => s + i.quantity, 0)}개
-                    </span>
-                  </div>
-                </Card>
-              )}
-            </>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
           )}
         </>
       )}
 
       {/* 레코드 스레드 — 이 수주에 붙는 대화 + 시스템 이벤트 + 역링크 */}
-      <Card>
-        <CardContent className="py-4">
-          <RecordThread
-            entityType="order"
-            entityId={order.id}
-            entityLabel={order.order_number ?? `수주 ${order.id.slice(0, 8)}`}
-          />
-        </CardContent>
-      </Card>
+      <Panel>
+        <RecordThread
+          entityType="order"
+          entityId={order.id}
+          entityLabel={order.order_number ?? `수주 ${order.id.slice(0, 8)}`}
+        />
+      </Panel>
 
-      {/* 출고 지시 다이얼로그 */}
-      {shipDialogOpen && (
-        <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl">
-            <div className="px-6 py-4 border-b">
-              <h3 className="font-bold text-gray-900">출고 지시</h3>
-              <p className="text-xs text-gray-500 mt-0.5">시리얼 추적 방식을 선택하세요</p>
-            </div>
-            <div className="px-6 py-4">
-              <label className="text-sm font-medium text-gray-700 mb-1.5 block">시리얼 추적 레벨</label>
-              <select
-                value={shipSerialLevel}
-                onChange={(e) => setShipSerialLevel(e.target.value as SerialLevel)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
-              >
-                <option value="L0">L0 — 시리얼 미추적</option>
-                <option value="L1">L1 — 출고후 매칭</option>
-                <option value="L2">L2 — 출고목록 지정</option>
-                <option value="L3">L3 — 개별지정 입력</option>
-              </select>
-            </div>
-            <div className="px-6 py-4 border-t rounded-b-2xl flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setShipDialogOpen(false)}>취소</Button>
-              <Button size="sm" onClick={handleShipConfirm} disabled={isPending}><Truck size={14} /> 출고 지시</Button>
-            </div>
+      {editable && dirty && <UnsavedBar saving={isPending} onSave={handleSaveItems} />}
+
+      <Dialog open={shipDialogOpen} onOpenChange={setShipDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>출고 지시</DialogTitle>
+            <DialogDescription>이 출고에서 시리얼을 어떻게 추적할지 고르세요.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1">
+            {SERIAL_LEVELS.map(([key, label]) => (
+              <label key={key} className={cn('flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm', shipSerialLevel === key ? 'bg-blue-50 font-medium text-blue-900' : 'text-gray-700 hover:bg-[#f5f7fb]')}>
+                <input type="radio" name="serial-level" checked={shipSerialLevel === key} onChange={() => setShipSerialLevel(key)} className="accent-primary" />
+                {label}
+              </label>
+            ))}
           </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShipDialogOpen(false)}>닫기</Button>
+            <Button onClick={handleShipConfirm} disabled={isPending}>출고 지시</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

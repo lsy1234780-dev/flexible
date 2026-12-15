@@ -2,16 +2,19 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Filter, X, Search } from 'lucide-react';
+import { Filter, X } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/ui/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import dayjs from 'dayjs';
 import type { OrderStatus } from '@/types/database';
-import { Segmented } from '@/components/ui/segmented';
+import HeroCounts from '@/components/HeroCounts';
+import HeroPanel from '@/components/HeroPanel';
+import SearchInput from '@/components/SearchInput';
+import { formatMoney } from '@/lib/money';
+import { ORDER_STATUSES, ORDER_STATUS_LABEL, ORDER_STATUS_VARIANT } from './orderStatus';
 
 interface OrderItem { quantity: number; unit_price: number; products: { name: string } | null; }
 interface Order {
@@ -31,34 +34,27 @@ interface Props {
   orders: Order[];
   products: ProductRef[];
   initialProductFilter: string[];
+  initialStatus: OrderStatus | null;
 }
 
-const statusLabel: Record<OrderStatus, string> = {
-  pending: '접수',
-  confirmed: '확정',
-  shipped: '출고지시',
-  packed: '집하완료',
-  completed: '출하완료',
-  cancelled: '취소',
-};
+const IN_PROGRESS: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'packed'];
 
-const statusVariant: Record<OrderStatus, 'outline' | 'default' | 'secondary' | 'destructive'> = {
-  pending: 'outline',
-  confirmed: 'default',
-  shipped: 'secondary',
-  packed: 'secondary',
-  completed: 'secondary',
-  cancelled: 'destructive',
-};
+// 부가세 10% 포함
+function orderTotal(order: Order): number {
+  return Math.round(order.order_items.reduce((s, i) => s + i.quantity * i.unit_price, 0) * 1.1);
+}
 
-type OStatusFilter = 'all' | OrderStatus;
+function itemSummary(items: OrderItem[]): string {
+  const names = items.slice(0, 2).map((i) => `${i.products?.name ?? '?'} ${i.quantity}개`).join(', ');
+  return items.length > 2 ? `${names} 외 ${items.length - 2}건` : names;
+}
 
-export default function OrdersClient({ orders, products, initialProductFilter }: Props) {
+export default function OrdersClient({ orders, products, initialProductFilter, initialStatus }: Props) {
   const router = useRouter();
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set(initialProductFilter));
   const [search, setSearch] = useState('');
-  const [oStatusFilter, setOStatusFilter] = useState<OStatusFilter>('all');
+  const [oStatusFilter, setOStatusFilter] = useState<OrderStatus | null>(initialStatus);
 
   // 제품 이름 → id 맵 (필터 매칭용)
   const productNameMap = useMemo(() => {
@@ -76,7 +72,7 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
         (order.companies?.name ?? '').toLowerCase().includes(q),
       );
     }
-    if (oStatusFilter !== 'all') {
+    if (oStatusFilter) {
       result = result.filter((order) => order.status === oStatusFilter);
     }
     if (selectedProducts.size > 0) {
@@ -92,80 +88,51 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
     return result;
   }, [orders, search, oStatusFilter, selectedProducts, productNameMap]);
 
+  const inProgress = useMemo(() => orders.filter((o) => IN_PROGRESS.includes(o.status)), [orders]);
+
   const columns = useMemo<ColumnDef<Order, unknown>[]>(() => [
     {
-      accessorKey: 'order_number',
-      header: '발주번호',
-      cell: ({ row }) => (
-        <span className="font-mono text-xs text-gray-500">
-          {row.original.order_number ?? '-'}
-        </span>
-      ),
-    },
-    {
       id: 'company',
-      header: '업체명',
+      header: '거래처',
+      accessorFn: (order) => order.companies?.name ?? '',
       cell: ({ row }) => (
-        <span className="font-medium">
-          {row.original.companies?.name ?? '-'}
+        <span>
+          <span className="block font-medium text-gray-900">{row.original.companies?.name ?? '-'}</span>
+          <span className="block text-[13px] text-gray-500">{row.original.order_number ?? '-'}</span>
         </span>
       ),
     },
     {
       id: 'items',
       header: '품목',
-      cell: ({ row }) => {
-        const items = row.original.order_items;
-        const itemSummary = items
-          .slice(0, 2)
-          .map((i) => `${i.products?.name ?? '?'} ×${i.quantity}`)
-          .join(', ') + (items.length > 2 ? ` 외 ${items.length - 2}건` : '');
-        return (
-          <span className="text-sm text-gray-600 max-w-[200px] truncate block">
-            {itemSummary}
-          </span>
-        );
-      },
-    },
-    {
-      id: 'total',
-      header: () => <span className="w-full text-right block">합계</span>,
-      cell: ({ row }) => {
-        const total = row.original.order_items.reduce(
-          (s, i) => s + i.quantity * i.unit_price, 0,
-        );
-        return (
-          <span className="text-right text-sm font-semibold block">
-            ₩{(total * 1.1).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-          </span>
-        );
-      },
-    },
-    {
-      id: 'confirmed_by',
-      header: '수주자',
       cell: ({ row }) => (
-        <span className="text-sm text-gray-500">
-          {row.original.confirmed_by ? row.original.confirmed_by.split('@')[0] : '-'}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'created_at',
-      header: '접수일',
-      cell: ({ row }) => (
-        <span className="text-sm text-gray-500">
-          {dayjs(row.original.created_at).format('MM-DD HH:mm')}
-        </span>
+        <span className="block max-w-[260px] truncate text-gray-700 xl:max-w-[420px]">{itemSummary(row.original.order_items)}</span>
       ),
     },
     {
       accessorKey: 'status',
       header: '상태',
       cell: ({ row }) => (
-        <Badge variant={statusVariant[row.original.status]}>
-          {statusLabel[row.original.status]}
-        </Badge>
+        <Badge variant={ORDER_STATUS_VARIANT[row.original.status]}>{ORDER_STATUS_LABEL[row.original.status]}</Badge>
+      ),
+    },
+    {
+      accessorKey: 'created_at',
+      header: '접수일',
+      cell: ({ row }) => <span className="text-gray-600 tabular-nums">{dayjs(row.original.created_at).format('YYYY.MM.DD HH:mm')}</span>,
+    },
+    {
+      id: 'confirmed_by',
+      header: '수주자',
+      cell: ({ row }) => (
+        <span className="text-gray-600">{row.original.confirmed_by ? row.original.confirmed_by.split('@')[0] : '-'}</span>
+      ),
+    },
+    {
+      id: 'total',
+      header: () => <span className="block w-full text-right">합계</span>,
+      cell: ({ row }) => (
+        <span className="block text-right font-semibold text-gray-900 tabular-nums">{formatMoney(orderTotal(row.original))}</span>
       ),
     },
   ], []);
@@ -188,50 +155,41 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
     .map((id) => products.find((p) => p.id === id)?.name)
     .filter(Boolean);
 
-  const emptyMessage = search || oStatusFilter !== 'all' || selectedProducts.size > 0
-    ? '조건에 맞는 발주가 없습니다'
-    : '접수된 발주가 없습니다';
+  const emptyMessage = search || oStatusFilter || selectedProducts.size > 0
+    ? '조건에 맞는 수주가 없습니다'
+    : '접수된 수주가 없습니다';
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">수주 관리</h1>
-      </div>
+    <div className="space-y-5">
+      <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">수주 관리</h1>
 
-      {/* 검색 및 필터 */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-        <div className="relative min-w-0 sm:flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="발주번호 또는 업체명 검색"
-            className="h-9 pl-9"
-          />
-        </div>
-        <div className="flex items-center gap-2 justify-between sm:justify-end">
-          <Segmented
-            label="수주 상태"
-            value={oStatusFilter}
-            onChange={setOStatusFilter}
-            options={[['all', '전체'], ['pending', '접수'], ['confirmed', '확정'], ['shipped', '출고'], ['completed', '완료'], ['cancelled', '취소']]}
-          />
-          <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => setFilterOpen(true)}>
-            <Filter size={14} />
-            제품
-            {selectedProducts.size > 0 && (
-              <Badge variant="default" className="ml-1 h-5 w-5 rounded-full p-0 text-[10px] justify-center">
-                {selectedProducts.size}
-              </Badge>
-            )}
-          </Button>
-        </div>
+      <HeroPanel
+        label="진행 중인 수주"
+        headline={formatMoney(inProgress.reduce((sum, o) => sum + orderTotal(o), 0))}
+        note={`${inProgress.length}건, 부가세 포함`}
+      >
+        <HeroCounts
+          label="수주 상태"
+          value={oStatusFilter}
+          onSelect={(status) => setOStatusFilter(status === oStatusFilter ? null : status)}
+          items={ORDER_STATUSES.map((key) => ({ key, label: ORDER_STATUS_LABEL[key], count: orders.filter((o) => o.status === key).length }))}
+        />
+      </HeroPanel>
+
+      <div className="flex items-center gap-2">
+        <SearchInput value={search} onChange={setSearch} placeholder="수주번호 또는 거래처 검색" className="flex-1" />
+        {oStatusFilter && (
+          <Button variant="ghost" className="h-11 shrink-0 text-blue-700 sm:h-9" onClick={() => setOStatusFilter(null)}>전체 보기</Button>
+        )}
+        <Button variant="outline" className="h-11 shrink-0 sm:h-9" onClick={() => setFilterOpen(true)}>
+          <Filter size={14} /> 제품
+          {selectedProducts.size > 0 && <span className="font-semibold text-blue-700">{selectedProducts.size}</span>}
+        </Button>
       </div>
 
       {/* 활성 필터 태그 */}
       {filterNames.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-gray-500">필터:</span>
           {filterNames.map((name, i) => (
             <Badge key={i} variant="secondary" className="text-xs gap-1">
               {name}
@@ -240,24 +198,38 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
                   const id = [...selectedProducts][i];
                   toggleProduct(id);
                 }}
-                className="hover:text-red-500"
+                aria-label={`${name} 필터 해제`}
+                className="hover:text-red-700"
               >
                 <X size={12} />
               </button>
             </Badge>
           ))}
-          <button onClick={clearFilter} className="text-xs text-gray-400 hover:text-gray-600">
+          <button onClick={clearFilter} className="text-[13px] text-gray-500 hover:text-gray-900">
             전체 해제
           </button>
         </div>
       )}
 
-      <div className="rounded-lg border bg-white overflow-hidden">
+      <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <DataTable
           columns={columns}
           data={filteredOrders}
           onRowClick={(order) => router.push(`/orders/${order.order_number ?? order.id}`)}
           emptyMessage={emptyMessage}
+          renderCard={(order) => (
+            <>
+              <span className="flex items-center justify-between gap-3">
+                <span className="truncate font-medium text-gray-900">{order.companies?.name ?? '-'}</span>
+                <Badge variant={ORDER_STATUS_VARIANT[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+              </span>
+              <span className="mt-1 block truncate text-[13px] text-gray-600">{itemSummary(order.order_items)}</span>
+              <span className="mt-1.5 flex items-baseline justify-between gap-3">
+                <span className="text-[13px] text-gray-500">{order.order_number ?? '-'}, {dayjs(order.created_at).format('M월 D일')}</span>
+                <span className="text-sm font-semibold text-gray-900 tabular-nums">{formatMoney(orderTotal(order))}</span>
+              </span>
+            </>
+          )}
         />
       </div>
 
@@ -284,7 +256,7 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
             ))}
           </div>
           <div className="flex justify-between pt-2 border-t">
-            <button onClick={clearFilter} className="text-sm text-gray-400 hover:text-gray-600">
+            <button onClick={clearFilter} className="text-sm text-gray-500 hover:text-gray-900">
               전체 해제
             </button>
             <Button size="sm" onClick={() => setFilterOpen(false)}>

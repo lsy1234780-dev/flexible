@@ -319,14 +319,14 @@ export default function CompanyDetailClient({ company, companyProducts, crmLogs,
               <button
                 type="button"
                 onClick={() => setMode(r.product.id, r, 'direct')}
-                className={`px-2 py-1 transition-colors ${edit.stock_mode === 'direct' ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+                className={`px-2 py-1 transition-colors ${edit.stock_mode === 'direct' ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
               >
                 직접
               </button>
               <button
                 type="button"
                 onClick={() => setMode(r.product.id, r, 'ratio')}
-                className={`px-2 py-1 transition-colors border-l ${edit.stock_mode === 'ratio' ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+                className={`px-2 py-1 transition-colors border-l ${edit.stock_mode === 'ratio' ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
               >
                 비율
               </button>

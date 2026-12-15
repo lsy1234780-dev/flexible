@@ -534,7 +534,7 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
         </button>
         <button
           onClick={openMenu}
-          className={cn('flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border transition-colors', menuOpen ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-100')}
+          className={cn('flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border transition-colors', menuOpen ? 'bg-primary text-white' : 'text-gray-500 hover:bg-gray-100')}
           title="엔티티 멘션 (거래처/딜/제품/수주 태그)"
         >
           <AtSign size={16} />
@@ -575,7 +575,7 @@ export function Composer({ channelId, placeholder, onSend, quotedMessage, onDism
         <button
           onClick={submit}
           disabled={sending}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md bg-primary text-white hover:bg-primary/90 disabled:opacity-50"
         >
           <Send size={15} />
         </button>

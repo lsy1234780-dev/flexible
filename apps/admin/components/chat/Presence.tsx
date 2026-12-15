@@ -141,7 +141,7 @@ export function MyStatusControl({ onChanged }: { onChanged?: () => void }) {
               <button
                 disabled={busy || !custom.trim()}
                 onClick={() => apply(custom)}
-                className="flex-shrink-0 rounded-md bg-gray-900 px-2 py-1 text-xs font-medium text-white disabled:opacity-40"
+                className="flex-shrink-0 rounded-md bg-primary px-2 py-1 text-xs font-medium text-white disabled:opacity-40"
               >
                 설정
               </button>

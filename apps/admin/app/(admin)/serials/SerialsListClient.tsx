@@ -97,7 +97,7 @@ export default function SerialsListClient({ products }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">시리얼 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">시리얼 관리</h1>
         <span className="text-sm text-gray-400">{filtered.length}개 제품</span>
       </div>
 

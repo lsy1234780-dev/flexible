@@ -116,7 +116,7 @@ export default function DashboardClient({ stats, charts, department, departmentL
       {/* 헤더 */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">대시보드</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">대시보드</h1>
           <p className="text-sm text-gray-400 mt-0.5">{departmentLabel} 기본 뷰</p>
         </div>
         <button
@@ -124,7 +124,7 @@ export default function DashboardClient({ stats, charts, department, departmentL
           className={cn(
             'flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors',
             editing
-              ? 'border-gray-900 bg-gray-900 text-white'
+              ? 'border-primary bg-primary text-white'
               : 'border-gray-200 text-gray-600 hover:bg-gray-100',
           )}
         >
@@ -190,7 +190,7 @@ function WidgetCard({ id, stats, charts, editing, onRemove }: {
       {editing && (
         <button
           onClick={onRemove}
-          className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-gray-900 text-white hover:bg-red-600 transition-colors"
+          className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white hover:bg-red-600 transition-colors"
         >
           <X size={11} />
         </button>

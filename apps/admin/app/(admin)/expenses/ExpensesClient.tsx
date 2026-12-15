@@ -90,7 +90,7 @@ export default function ExpensesClient({ claims, awaiting }: Props) {
     <div className="space-y-4 max-w-4xl">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">내 경비</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">내 경비</h1>
           <p className="text-sm text-gray-500 mt-0.5">경비 청구 → 결재 → 지급 확인</p>
         </div>
         <Button onClick={() => { setTitle(''); setKind('reimbursement'); setOpen(true); }}>

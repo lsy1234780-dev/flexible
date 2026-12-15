@@ -232,7 +232,7 @@ export default function AsListClient({ requests, companies, products, currentUse
     <div className="space-y-4">
       {/* 헤더 */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">A/S 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">A/S 관리</h1>
         <div className="flex gap-2">
           {hasActiveFilter && (
             <Button variant="ghost" size="sm" className="text-gray-500 gap-1" onClick={() => {
@@ -262,7 +262,7 @@ export default function AsListClient({ requests, companies, products, currentUse
             onClick={() => setStatusFilter(key as AsStatus | 'all')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
               statusFilter === key
-                ? 'bg-gray-900 text-white border-gray-900'
+                ? 'bg-primary text-white border-primary'
                 : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
             }`}
           >
@@ -323,7 +323,7 @@ export default function AsListClient({ requests, companies, products, currentUse
             onClick={() => setMyOnly((v) => !v)}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors whitespace-nowrap h-9 ${
               myOnly
-                ? 'bg-gray-900 text-white border-gray-900'
+                ? 'bg-primary text-white border-primary'
                 : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
             }`}
           >
@@ -437,7 +437,7 @@ export default function AsListClient({ requests, companies, products, currentUse
                     <button key={part} type="button" onClick={() => togglePart(part)}
                       className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                         selectedParts.includes(part)
-                          ? 'bg-gray-900 text-white border-gray-900'
+                          ? 'bg-primary text-white border-primary'
                           : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
                       }`}>
                       {part}
@@ -509,7 +509,7 @@ export default function AsListClient({ requests, companies, products, currentUse
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                     section.status === 'returned'
                       ? 'bg-gray-100 text-gray-500'
-                      : 'bg-gray-900 text-white'
+                      : 'bg-primary text-white'
                   }`}>
                     {items.length}
                   </span>
@@ -544,7 +544,7 @@ export default function AsListClient({ requests, companies, products, currentUse
                             <div className="flex items-center gap-2 mb-1">
                               <span className="text-xs font-mono text-gray-300">{req.number}</span>
                               {isMyTask && (
-                                <span className="text-[10px] font-semibold bg-gray-900 text-white px-1.5 py-0.5 rounded-full">
+                                <span className="text-[10px] font-semibold bg-primary text-white px-1.5 py-0.5 rounded-full">
                                   내 담당
                                 </span>
                               )}

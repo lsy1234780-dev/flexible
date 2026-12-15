@@ -232,7 +232,7 @@ export default function AsDetailClient({ request }: Props) {
               <div key={s} className="flex items-center flex-1">
                 <div className="flex flex-col items-center flex-1">
                   <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1 ${
-                    isCurrent ? 'bg-gray-900 text-white' :
+                    isCurrent ? 'bg-primary text-white' :
                     isDone ? 'bg-green-500 text-white' :
                     'bg-gray-100 text-gray-400'
                   }`}>
@@ -310,7 +310,7 @@ export default function AsDetailClient({ request }: Props) {
                     type="button"
                     onClick={() => handleStatusChange(nextStatus)}
                     disabled={isPending}
-                    className="flex items-center gap-2 px-5 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-50 transition-colors"
+                    className="flex items-center gap-2 px-5 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
                   >
                     {isPending && <Loader2 size={14} className="animate-spin" />}
                     {NEXT_STATUS_LABEL[request.status]} 처리
@@ -322,7 +322,7 @@ export default function AsDetailClient({ request }: Props) {
                 <button
                   type="button"
                   onClick={() => setShowStatusMemo(true)}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white text-sm font-bold rounded-lg hover:bg-gray-800 transition-colors"
+                  className="flex items-center gap-2 px-5 py-2.5 bg-primary text-white text-sm font-bold rounded-lg hover:bg-primary/90 transition-colors"
                 >
                   <ChevronRight size={16} />
                   {NEXT_STATUS_LABEL[request.status]}
@@ -457,7 +457,7 @@ export default function AsDetailClient({ request }: Props) {
                 type="button"
                 onClick={handleSaveInfo}
                 disabled={isPending}
-                className="flex items-center gap-2 w-full justify-center px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-50 transition-colors"
+                className="flex items-center gap-2 w-full justify-center px-4 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
               >
                 {isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                 저장
@@ -594,7 +594,7 @@ export default function AsDetailClient({ request }: Props) {
                 type="button"
                 onClick={handleSaveRepair}
                 disabled={isPending}
-                className="flex items-center gap-2 px-5 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-50 transition-colors"
+                className="flex items-center gap-2 px-5 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
               >
                 {isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                 저장

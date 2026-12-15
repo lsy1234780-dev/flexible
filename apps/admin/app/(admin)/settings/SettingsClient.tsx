@@ -702,7 +702,7 @@ export default function SettingsClient({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-bold text-gray-900">설정</h1>
+      <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">설정</h1>
 
       {canManage && (
         <>
@@ -739,7 +739,7 @@ export default function SettingsClient({
                         onClick={() => handleToggleModule(m.key, !on)}
                         className={cn(
                           'relative h-6 w-11 flex-shrink-0 rounded-full transition-colors',
-                          on ? 'bg-gray-900' : 'bg-gray-200',
+                          on ? 'bg-primary' : 'bg-gray-200',
                           locked && 'opacity-40 cursor-not-allowed',
                         )}
                       >

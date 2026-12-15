@@ -152,7 +152,7 @@ export default function CompaniesClient({ companies }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">거래처 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">거래처 관리</h1>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus size={16} /> 거래처 등록
         </Button>
@@ -191,7 +191,7 @@ export default function CompaniesClient({ companies }: Props) {
               key={key}
               onClick={() => setStatusFilter(key)}
               className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                statusFilter === key ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
+                statusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
               }`}
             >
               {label}

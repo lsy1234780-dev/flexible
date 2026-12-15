@@ -166,7 +166,7 @@ export default function CategoriesClient({ categories, productCounts }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">카테고리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">카테고리</h1>
         <Button onClick={() => openCreate()} size="sm">
           <Plus size={16} />
           카테고리 추가

@@ -535,7 +535,7 @@ export default function ChatClient({ channels: initialChannels, meId, meName, in
           )}
           <button
             onClick={() => { setContextOpen((v) => !v); setThreadParent(null); }}
-            className={cn('p-1.5 rounded transition-colors', !active && 'ml-auto', contextOpen ? 'bg-gray-900 text-white' : 'text-gray-400 hover:text-gray-700')}
+            className={cn('p-1.5 rounded transition-colors', !active && 'ml-auto', contextOpen ? 'bg-primary text-white' : 'text-gray-400 hover:text-gray-700')}
             title="이 대화의 맥락"
           >
             <PanelRight size={15} />
@@ -720,7 +720,7 @@ function ChannelRow({ c, active, onClick, icon, badge, online }: {
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-sm transition-colors',
-        active ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-200',
+        active ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-200',
         !active && unread > 0 && 'font-semibold text-gray-900',
       )}
     >

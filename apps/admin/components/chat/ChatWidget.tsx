@@ -311,7 +311,7 @@ export default function ChatWidget() {
       {/* 플로팅 버튼 */}
       <button
         onClick={() => (open ? closeWidget() : openWidget())}
-        className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gray-900 text-white shadow-lg transition-transform hover:scale-105"
+        className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-transform hover:scale-105"
         title="채팅"
       >
         {open ? <ChevronDown size={20} /> : <MessageCircle size={20} />}

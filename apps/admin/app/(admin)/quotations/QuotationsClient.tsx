@@ -199,7 +199,7 @@ export default function QuotationsClient({ quotations }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">견적서</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">견적서</h1>
         <Button size="sm" onClick={() => router.push('/quotations/new')}>
           <Plus size={16} /> 견적서 작성
         </Button>
@@ -222,7 +222,7 @@ export default function QuotationsClient({ quotations }: Props) {
               key={key}
               onClick={() => setQStatusFilter(key)}
               className={`px-3 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                qStatusFilter === key ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
+                qStatusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
               }`}
             >
               {label}

@@ -194,7 +194,7 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">수주 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">수주 관리</h1>
       </div>
 
       {/* 검색 및 필터 */}
@@ -215,7 +215,7 @@ export default function OrdersClient({ orders, products, initialProductFilter }:
                 key={key}
                 onClick={() => setOStatusFilter(key)}
                 className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                  oStatusFilter === key ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
+                  oStatusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
                 }`}
               >
                 {label}

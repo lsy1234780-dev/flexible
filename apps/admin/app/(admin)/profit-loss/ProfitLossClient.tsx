@@ -135,7 +135,7 @@ export default function ProfitLossClient({ data, filters, defaultTab }: Props) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-gray-900">손익 현황</h1>
+      <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">손익 현황</h1>
 
       {/* 기간 필터 */}
       <div className="bg-white border rounded-lg p-3 space-y-3">
@@ -345,7 +345,7 @@ export default function ProfitLossClient({ data, filters, defaultTab }: Props) {
                       })}
                     </tbody>
                     <tfoot>
-                      <tr className="bg-gray-900 text-white">
+                      <tr className="bg-primary text-white">
                         <td className="py-3 px-4" />
                         <td className="py-3 px-3 font-bold">합계</td>
                         <td className="py-3 px-4 text-right font-bold tabular-nums">{fmt(summary.total_revenue)}</td>
@@ -414,7 +414,7 @@ export default function ProfitLossClient({ data, filters, defaultTab }: Props) {
                       })}
                     </tbody>
                     <tfoot>
-                      <tr className="bg-gray-900 text-white">
+                      <tr className="bg-primary text-white">
                         <td className="py-3 px-4 font-bold">합계</td>
                         <td className="py-3 px-4 text-right font-bold tabular-nums">{summary.qty_sold}개</td>
                         <td className="py-3 px-4 text-right font-bold tabular-nums">{fmt(summary.total_revenue)}</td>
@@ -488,7 +488,7 @@ export default function ProfitLossClient({ data, filters, defaultTab }: Props) {
                       })}
                     </tbody>
                     <tfoot>
-                      <tr className="bg-gray-900 text-white">
+                      <tr className="bg-primary text-white">
                         <td className="py-3 px-4 font-bold">합계</td>
                         <td className="py-3 px-4 text-right font-bold tabular-nums">{summary.order_count}건</td>
                         <td className="py-3 px-4 text-right font-bold tabular-nums">{summary.qty_sold}개</td>

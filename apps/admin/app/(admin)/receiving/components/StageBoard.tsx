@@ -20,7 +20,7 @@ export default function StageBoard({ stageCounts, activeStage, onStageClick }: P
         className={cn(
           'flex flex-col items-center min-w-[80px] rounded-lg border px-3 py-2 text-xs transition-colors shrink-0',
           activeStage === null
-            ? 'border-gray-900 bg-gray-900 text-white'
+            ? 'border-primary bg-primary text-white'
             : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
         )}
       >
@@ -39,7 +39,7 @@ export default function StageBoard({ stageCounts, activeStage, onStageClick }: P
             className={cn(
               'flex flex-col items-center min-w-[80px] rounded-lg border px-3 py-2 text-xs transition-colors shrink-0',
               isActive
-                ? 'border-gray-900 bg-gray-900 text-white'
+                ? 'border-primary bg-primary text-white'
                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
             )}
           >

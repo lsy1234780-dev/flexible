@@ -288,7 +288,7 @@ export default function InboxClient({ mentions, activity, urgent, snapshot, atte
             className={cn(
               'flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all',
               tab === key
-                ? 'bg-gray-900 text-white shadow-sm'
+                ? 'bg-primary text-white shadow-sm'
                 : 'bg-gray-100 text-gray-500 hover:bg-gray-200',
             )}
           >

@@ -269,7 +269,7 @@ export default function WarehouseTreeView({ warehouses, onWarehousesChange }: Pr
                   className={cn(
                     'w-full text-left rounded-md px-2.5 py-2 transition-colors',
                     selectedWarehouseId === wh.id
-                      ? 'bg-gray-900 text-white'
+                      ? 'bg-primary text-white'
                       : 'hover:bg-gray-100 text-gray-700',
                   )}
                 >

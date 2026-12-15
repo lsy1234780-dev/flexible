@@ -34,7 +34,7 @@ export default function InboundManagementClient({
     <div className="space-y-4">
       {/* 헤더 */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">발주 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">발주 관리</h1>
         <Button size="sm" onClick={() => setShowCreate(true)}>
           <Plus size={16} className="mr-1" />
           새 발주

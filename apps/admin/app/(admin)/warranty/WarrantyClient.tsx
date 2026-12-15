@@ -250,7 +250,7 @@ export default function WarrantyClient() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">출고현황</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">출고현황</h1>
         {hasActiveFilter && (
           <Button variant="ghost" size="sm" className="text-gray-500 gap-1" onClick={clearFilters}>
             <X size={14} /> 필터 초기화
@@ -294,7 +294,7 @@ export default function WarrantyClient() {
               onClick={() => setWarrantyFilter(key)}
               className={`px-3 text-xs font-medium transition-colors border-l first:border-l-0 ${
                 warrantyFilter === key
-                  ? key === 'expired' ? 'bg-red-600 text-white' : 'bg-gray-900 text-white'
+                  ? key === 'expired' ? 'bg-red-600 text-white' : 'bg-primary text-white'
                   : 'bg-white text-gray-500 hover:bg-gray-50'
               }`}
             >

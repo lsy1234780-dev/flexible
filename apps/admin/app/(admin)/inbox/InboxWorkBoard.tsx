@@ -53,7 +53,7 @@ export default function InboxWorkBoard({ items }: { items: UrgentItem[] }) {
         <p className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
           <ListTodo size={16} className="text-gray-400" /> 오늘의 업무
           {work.length > 0 && (
-            <span className="rounded-full bg-gray-900 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
               {work.length}
             </span>
           )}

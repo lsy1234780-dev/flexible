@@ -194,7 +194,7 @@ export default function ReceivingClient({ orders, products, stagingItems }: Prop
         <button
           type="button"
           onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2.5 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 transition-colors"
+          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 transition-colors"
         >
           <Plus size={16} />
           새 입고지시서
@@ -317,7 +317,7 @@ export default function ReceivingClient({ orders, products, stagingItems }: Prop
               type="button"
               onClick={handleCreate}
               disabled={isPending}
-              className="flex items-center gap-2 px-6 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-800 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 px-6 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
             >
               {isPending && <Loader2 size={14} className="animate-spin" />}
               생성

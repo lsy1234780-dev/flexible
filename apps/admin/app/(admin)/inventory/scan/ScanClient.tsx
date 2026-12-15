@@ -178,7 +178,7 @@ export default function ScanClient({ recentLogs }: Props) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-gray-900">바코드 입고 처리</h1>
+      <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">바코드 입고 처리</h1>
 
       {/* 스캔 입력 */}
       <Card>

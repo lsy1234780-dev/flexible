@@ -96,7 +96,7 @@ export default function TeamClient({ todayStatus, policy, initialHolidays, initi
   return (
     <div className="space-y-4 max-w-5xl">
       <div>
-        <h1 className="text-xl font-bold text-gray-900">팀 현황</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">팀 현황</h1>
         <p className="text-sm text-gray-500 mt-0.5">
           오늘 근무 {counts.working}명 · 휴가 {counts.leave}명 · 출근 전 {counts.not_in}명
         </p>

@@ -196,7 +196,7 @@ export default function FinanceClient({ finance, categories, managers, members }
     <div className="space-y-4 max-w-4xl">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">정산 관리</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">정산 관리</h1>
           <p className="text-sm text-gray-500 mt-0.5">승인된 경비의 지급 처리와 수령 확인을 관리합니다</p>
         </div>
         {/* CSV export — 지출일 기준 라인 단위 (회계 분개·증빙 대조용) */}

@@ -172,7 +172,7 @@ export default function AttendanceClient({
   return (
     <div className="space-y-4 max-w-4xl">
       <div>
-        <h1 className="text-xl font-bold text-gray-900">내 근태</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">내 근태</h1>
         <p className="text-sm text-gray-500 mt-0.5">
           기준 근무 {policy.standard_start.slice(0, 5)}~{policy.standard_end.slice(0, 5)} · 휴게 {policy.break_minutes}분
         </p>

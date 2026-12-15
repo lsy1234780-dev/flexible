@@ -120,7 +120,7 @@ export default function LeavesClient({ types, balance, requests, leaveApprovals,
     <div className="space-y-4 max-w-4xl">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">휴가</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">휴가</h1>
           <p className="text-sm text-gray-500 mt-0.5">신청은 지정한 승인자의 결재를 거칩니다</p>
         </div>
         <Button onClick={openForm}><Plus size={16} className="mr-1" /> 휴가 신청</Button>

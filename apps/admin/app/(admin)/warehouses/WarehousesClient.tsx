@@ -238,14 +238,14 @@ export default function WarehousesClient({ initialWarehouses }: Props) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">창고 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">창고 관리</h1>
         <div className="flex items-center gap-2">
           <div className="flex items-center border rounded-md overflow-hidden">
             <button
               onClick={() => setViewMode('tree')}
               className={cn(
                 'px-2.5 py-1.5 text-sm transition-colors',
-                viewMode === 'tree' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-100',
+                viewMode === 'tree' ? 'bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-100',
               )}
             >
               <GitBranch size={16} />
@@ -254,7 +254,7 @@ export default function WarehousesClient({ initialWarehouses }: Props) {
               onClick={() => setViewMode('list')}
               className={cn(
                 'px-2.5 py-1.5 text-sm transition-colors',
-                viewMode === 'list' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-100',
+                viewMode === 'list' ? 'bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-100',
               )}
             >
               <List size={16} />

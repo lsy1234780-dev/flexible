@@ -134,7 +134,7 @@ export default function ProductsClient({ products, categories, initialCategory, 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">제품 관리</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">제품 관리</h1>
         <Button onClick={() => setCreateOpen(true)} size="sm">
           <Plus size={16} />
           제품 등록

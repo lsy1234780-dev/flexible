@@ -389,7 +389,7 @@ export default function InventoryClient({ products, logs, companies }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">재고 현황</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">재고 현황</h1>
         <div className="flex gap-2">
           <Button size="sm" onClick={() => openShipDialog()}>
             <Truck size={16} />
@@ -450,7 +450,7 @@ export default function InventoryClient({ products, logs, companies }: Props) {
               onClick={() => setStockFilter(key)}
               className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
                 stockFilter === key
-                  ? 'bg-gray-900 text-white'
+                  ? 'bg-primary text-white'
                   : 'bg-white text-gray-500 hover:bg-gray-50'
               }`}
             >
@@ -494,7 +494,7 @@ export default function InventoryClient({ products, logs, companies }: Props) {
               <button
                 type="button"
                 onClick={() => setType('in')}
-                className={`px-2.5 py-2 text-sm font-medium transition-colors ${type === 'in' ? 'bg-gray-900 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}
+                className={`px-2.5 py-2 text-sm font-medium transition-colors ${type === 'in' ? 'bg-primary text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}
               >
                 <Plus size={15} />
               </button>

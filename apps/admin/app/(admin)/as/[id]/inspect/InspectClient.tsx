@@ -234,7 +234,7 @@ export default function InspectClient({ request, currentUserName }: Props) {
               type="button"
               onClick={handleComplete}
               disabled={isPending || !inspectionContent.trim()}
-              className="flex-1 flex items-center justify-center gap-2 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-800 disabled:opacity-40 transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 py-3 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90 disabled:opacity-40 transition-colors"
             >
               {isPending
                 ? <Loader2 size={16} className="animate-spin" />

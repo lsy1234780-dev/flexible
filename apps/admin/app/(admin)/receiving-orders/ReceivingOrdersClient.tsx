@@ -151,7 +151,7 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">입고 작업</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">입고 작업</h1>
         <Button size="sm" onClick={() => setShowCreate(true)}>
           <Plus size={16} className="mr-1" />
           새 입고지시서
@@ -283,7 +283,7 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
               key={key}
               onClick={() => setStatusFilter(key)}
               className={`px-2.5 py-2 text-xs font-medium transition-colors border-l first:border-l-0 ${
-                statusFilter === key ? 'bg-gray-900 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
+                statusFilter === key ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
               }`}
             >
               {label}
@@ -348,7 +348,7 @@ export default function ReceivingOrdersClient({ orders, products }: Props) {
                   <div className="flex items-center justify-between text-sm">
                     <div className="w-full bg-gray-100 rounded-full h-1.5">
                       <div
-                        className="bg-gray-900 h-1.5 rounded-full transition-all"
+                        className="bg-primary h-1.5 rounded-full transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>

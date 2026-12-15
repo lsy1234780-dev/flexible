@@ -38,7 +38,7 @@ export default function ShipmentTimeline({ events }: Props) {
               <div
                 className={`absolute -left-6 top-1.5 w-[10px] h-[10px] rounded-full border-2 ${
                   isStageChange
-                    ? 'border-gray-900 bg-gray-900'
+                    ? 'border-primary bg-primary'
                     : 'border-gray-300 bg-white'
                 }`}
               />

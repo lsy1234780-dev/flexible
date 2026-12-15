@@ -994,7 +994,7 @@ export default function OrderDetailClient({ order }: Props) {
 
           return (
             <div key={step.status} className="flex items-center">
-              {i > 0 && <div className={`w-8 h-0.5 ${reached && !isCancelled ? 'bg-gray-900' : 'bg-gray-200'}`} />}
+              {i > 0 && <div className={`w-8 h-0.5 ${reached && !isCancelled ? 'bg-primary' : 'bg-gray-200'}`} />}
               <button
                 type="button"
                 disabled={!clickable}
@@ -1002,7 +1002,7 @@ export default function OrderDetailClient({ order }: Props) {
                 className={`px-3 py-1 rounded-full border transition-colors ${
                   reached && !isCancelled
                     ? isActiveTab
-                      ? 'bg-gray-900 text-white border-gray-900'
+                      ? 'bg-primary text-white border-primary'
                       : 'bg-gray-700 text-gray-200 border-gray-700 hover:bg-gray-800 cursor-pointer'
                     : 'bg-white text-gray-400 border-gray-200'
                 } ${!clickable ? 'cursor-default' : ''}`}

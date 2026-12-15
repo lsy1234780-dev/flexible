@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Menu, X, ChevronDown, Settings, Blocks,
-  PanelLeftClose, PanelLeftOpen, LogOut, Search,
+  PanelLeftClose, PanelLeftOpen, LogOut, Search, MessageCircle,
 } from 'lucide-react';
 import InventoryFinderModal from '@/components/InventoryFinderModal';
 import { useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
@@ -15,6 +15,7 @@ import { isMenuModuleEnabled } from '@/lib/modules';
 import { allNavGroups } from '@/lib/navGroups';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { useGlobalSearch } from '@/lib/globalSearchStore';
+import { useChatWidget } from '@/lib/chatWidgetStore';
 import type { UserRole, MenuAccessRule } from '@/lib/roles';
 import type { NavGroup } from '@/lib/navGroups';
 
@@ -38,6 +39,7 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
   const [isPending, startTransition] = useTransition();
   const [finderOpen, setFinderOpen] = useState(false);
   const openGlobalSearch = useGlobalSearch((s) => s.setOpen);
+  const { open: chatOpen, openWidget, closeWidget, unreadMentions } = useChatWidget();
   const navRef = useRef<HTMLElement>(null);
   const tabRef = useRef<HTMLSpanElement>(null);
 
@@ -298,6 +300,40 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
     );
   };
 
+  // 채팅 바로가기 — 어느 화면에서든 미니 채팅창을 열고 닫는다 (채팅 화면에서는 이미 열려 있으므로 활성 표시만)
+  const chatEnabled = isMenuModuleEnabled('/chat', enabledModules);
+  const onChatPage = isActive('/chat');
+  const renderChatButton = (mini: boolean) => {
+    if (!chatEnabled) return null;
+    const active = chatOpen || onChatPage;
+    const label = unreadMentions > 0 ? `채팅, 안 읽은 멘션 ${unreadMentions}개` : '채팅';
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            onClick={() => { if (!onChatPage) { if (chatOpen) closeWidget(); else openWidget(); } }}
+            aria-label={label}
+            aria-pressed={active}
+            className={cn(
+              'relative grid flex-shrink-0 place-items-center transition-colors',
+              mini ? 'mb-1 h-10 w-10 rounded-full' : 'h-9 w-9 rounded-xl',
+              mini && (active ? 'bg-sky-400 text-sidebar' : idleClass),
+              !mini && (active ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900'),
+            )}
+          >
+            <MessageCircle size={mini ? 18 : 17} />
+            {unreadMentions > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white">
+                {unreadMentions > 9 ? '9+' : unreadMentions}
+              </span>
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={8}>{label}</TooltipContent>
+      </Tooltip>
+    );
+  };
+
   return (
     <>
       {/* 모바일 상단바 */}
@@ -374,13 +410,14 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
             '검색 (⌘K)',
             true,
           )}
+          {sidebarCollapsed && renderChatButton(true)}
           <div className={cn('no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto', !sidebarCollapsed && 'w-full')}>
             {renderNavLinks(true)}
           </div>
           {renderBottomNav(true)}
         </div>
 
-        {/* 흰 레일 — 활성 탭이 이어지는 면. 검색·접기(기존 기능)와 현재 메뉴 이름 */}
+        {/* 흰 레일 — 활성 탭이 이어지는 면. 검색·채팅·접기와 현재 메뉴 이름 */}
         {!sidebarCollapsed && (
           <div className="flex w-12 flex-shrink-0 flex-col items-center gap-2 bg-white py-3.5">
             <Tooltip>
@@ -395,6 +432,7 @@ export default function Sidebar({ role, menuRules, departmentLabels = {}, positi
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={8}>검색 (⌘K)</TooltipContent>
             </Tooltip>
+            {renderChatButton(false)}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

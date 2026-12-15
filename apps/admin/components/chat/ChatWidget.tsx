@@ -32,13 +32,12 @@ export default function ChatWidget() {
   const chatEnabled = useModuleEnabled('chat');
   const pathname = usePathname();
   const router = useRouter();
-  const { open, channelId, openWidget, closeWidget } = useChatWidget();
+  const { open, channelId, openWidget, closeWidget, unreadMentions, setUnreadMentions } = useChatWidget();
 
   const [me, setMe] = useState<{ id: string | null; name: string }>({ id: null, name: '나' });
   const [channels, setChannels] = useState<Ch[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [unreadMentions, setUnreadMentions] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [threadParent, setThreadParent] = useState<string | null>(null);
   const [presence, setPresence] = useState<PresenceMap>({});
@@ -67,7 +66,7 @@ export default function ChatWidget() {
   }, []);
   const loadMentions = useCallback(async () => {
     try { setUnreadMentions((await getMyMentions()).filter((m) => m.is_unread).length); } catch { /* noop */ }
-  }, []);
+  }, [setUnreadMentions]);
 
   // 배지 갱신 디바운스 — 메시지 폭주 시에도 한 번만
   const mentionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

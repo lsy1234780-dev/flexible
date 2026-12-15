@@ -1,24 +1,28 @@
 'use client';
 
-import { useState, useTransition, useEffect } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { toast } from 'sonner';
-import {
-  Wrench, CheckCircle2, Truck, ClipboardList,
-  Search, Loader2, Save, ChevronRight, AlertCircle, Edit2, X,
-  ShieldCheck, ShieldOff,
-} from 'lucide-react';
-import { updateAsStatus, updateAsRequest, deleteAsRequest, getWarrantyBySerial } from '@/actions/asRequests';
-import ShareToChat from '@/components/ShareToChat';
-import RecordThread from '@/components/RecordThread';
-import type { AsStatus } from '@/lib/asConstants';
 import dayjs from 'dayjs';
+import { Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { confirmDialog } from '@/lib/confirmDialog';
 import DetailHeader from '@/components/DetailHeader';
-
-// ── 타입 ──
+import HeroPanel from '@/components/HeroPanel';
+import InfoRows from '@/components/InfoRows';
+import NoteDialog from '@/components/NoteDialog';
+import Panel from '@/components/Panel';
+import RecordThread from '@/components/RecordThread';
+import ShareToChat from '@/components/ShareToChat';
+import StepTrack from '@/components/StepTrack';
+import { deleteAsRequest, updateAsStatus } from '@/actions/asRequests';
+import { AS_STATUS_LABEL, type AsStatus } from '@/lib/asConstants';
+import { confirmDialog } from '@/lib/confirmDialog';
+import { AS_STATE_LABEL, AS_STATE_VARIANT, AS_STATUSES, isAsOverdue } from '../asStatus';
+import AsProcessPanel from './AsProcessPanel';
+import AsRepairPanel from './AsRepairPanel';
+import SerialWarranty from './SerialWarranty';
 
 interface AsLog {
   id: string;
@@ -52,609 +56,167 @@ interface AsRequest {
   as_logs: AsLog[];
 }
 
-interface Props {
-  request: AsRequest;
-}
-
-// ── 상태 설정 ──
-
-const STATUS_CONFIG: Record<AsStatus, { label: string; color: string; bg: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = {
-  received:   { label: '접수',     color: 'text-gray-600',   bg: 'bg-gray-100',    icon: ClipboardList },
-  inspecting: { label: '검수중',   color: 'text-blue-700',   bg: 'bg-blue-50',     icon: Search },
-  repairing:  { label: '수리중',   color: 'text-amber-700',  bg: 'bg-amber-50',    icon: Wrench },
-  completed:  { label: '수리완료', color: 'text-green-700',  bg: 'bg-green-50',    icon: CheckCircle2 },
-  returned:   { label: '반납완료', color: 'text-purple-700', bg: 'bg-purple-50',   icon: Truck },
+/** 이 화면에서 바로 넘길 수 있는 단계. 검수는 검수 화면에서 한다 */
+const NEXT_STEP: Partial<Record<AsStatus, { status: AsStatus; label: string }>> = {
+  repairing: { status: 'completed', label: '수리 완료' },
+  completed: { status: 'returned', label: '반납 완료' },
 };
 
-const STATUS_ORDER: AsStatus[] = ['received', 'inspecting', 'repairing', 'completed', 'returned'];
-
-const NEXT_STATUS: Partial<Record<AsStatus, AsStatus>> = {
-  received:   'inspecting',
-  inspecting: 'repairing',
-  repairing:  'completed',
-  completed:  'returned',
+const HEADLINE: Record<AsStatus, string> = {
+  received: '검수를 기다리고 있습니다',
+  inspecting: '검수하고 있습니다',
+  repairing: '수리하고 있습니다',
+  completed: '반납만 남았습니다',
+  returned: '반납을 마쳤습니다',
 };
 
-const NEXT_STATUS_LABEL: Partial<Record<AsStatus, string>> = {
-  received:   '검수 시작',
-  inspecting: '수리 시작',
-  repairing:  '수리 완료',
-  completed:  '반납 완료',
-};
-
-export default function AsDetailClient({ request }: Props) {
+export default function AsDetailClient({ request }: { request: AsRequest }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [nextOpen, setNextOpen] = useState(false);
 
-  // 수리내용 편집
-  const [editingRepair, setEditingRepair] = useState(false);
-  const [repairContent, setRepairContent] = useState(request.repair_content ?? '');
+  const next = NEXT_STEP[request.status];
+  const canInspect = request.status === 'received' || request.status === 'inspecting';
+  const step = AS_STATUSES.indexOf(request.status);
+  const title = request.number ?? request.product_name ?? 'A/S';
 
-  // 상태 변경 메모
-  const [statusMemo, setStatusMemo] = useState('');
-  const [showStatusMemo, setShowStatusMemo] = useState(false);
-
-  // 보증 현황
-  const [warranty, setWarranty] = useState<{
-    shippedAt: string | null;
-    companyName: string | null;
-    orderNumber: string | null;
-  } | null | 'loading'>('loading');
-
-  useEffect(() => {
-    if (!request.serial_number) { setWarranty(null); return; }
-    getWarrantyBySerial(request.serial_number)
-      .then((result) => {
-        if (!result) { setWarranty(null); return; }
-        setWarranty({
-          shippedAt: result.shippedAt,
-          companyName: result.companyName,
-          orderNumber: result.orderNumber,
-        });
-      })
-      .catch(() => setWarranty(null));
-  }, [request.serial_number]);
-
-  // 정보 편집
-  const [editingInfo, setEditingInfo] = useState(false);
-  const [editAssigned, setEditAssigned] = useState(request.assigned_to ?? '');
-  const [editCost, setEditCost] = useState(request.repair_cost?.toString() ?? '');
-  const [editEstimated, setEditEstimated] = useState(request.estimated_completion_at ?? '');
-  const [editMemo, setEditMemo] = useState(request.memo ?? '');
-
-  const cfg = STATUS_CONFIG[request.status];
-  const Icon = cfg.icon;
-  const nextStatus = NEXT_STATUS[request.status];
-  const isOverdue = request.estimated_completion_at &&
-    !request.completed_at &&
-    dayjs(request.estimated_completion_at).isBefore(dayjs(), 'day');
-
-  function handleStatusChange(status: AsStatus) {
+  function handleNext(memo: string) {
+    if (!next) return;
     startTransition(async () => {
-      const result = await updateAsStatus(request.id, status, statusMemo || undefined);
-      if (result.error) toast.error(result.error);
-      else {
-        toast.success(`${STATUS_CONFIG[status].label}으로 변경`);
-        setStatusMemo('');
-        setShowStatusMemo(false);
-        router.refresh();
-      }
-    });
-  }
-
-  function handleSaveRepair() {
-    startTransition(async () => {
-      const result = await updateAsRequest(request.id, { repair_content: repairContent });
-      if (result.error) toast.error(result.error);
-      else {
-        toast.success('수리 내용 저장');
-        setEditingRepair(false);
-        router.refresh();
-      }
-    });
-  }
-
-  function handleSaveInfo() {
-    startTransition(async () => {
-      const result = await updateAsRequest(request.id, {
-        assigned_to: editAssigned || undefined,
-        repair_cost: editCost ? Number(editCost) : null,
-        estimated_completion_at: editEstimated || undefined,
-        memo: editMemo || undefined,
-      });
-      if (result.error) toast.error(result.error);
-      else {
-        toast.success('저장 완료');
-        setEditingInfo(false);
-        router.refresh();
-      }
+      const result = await updateAsStatus(request.id, next.status, memo || undefined);
+      if (result.error) { toast.error(result.error); return; }
+      toast.success(`${next.label}로 바꿨습니다`);
+      setNextOpen(false);
+      router.refresh();
     });
   }
 
   async function handleDelete() {
-    if (!await confirmDialog('이 AS 요청서를 삭제하시겠습니까?')) return;
+    if (!await confirmDialog('이 A/S 접수를 삭제하시겠습니까?')) return;
     startTransition(async () => {
       const result = await deleteAsRequest(request.id);
-      if (result.error) toast.error(result.error);
-      else {
-        toast.success('삭제 완료');
-        router.push('/as');
-      }
+      if (result.error) { toast.error(result.error); return; }
+      toast.success('삭제 완료');
+      router.push('/as');
     });
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
-      {/* 헤더 */}
+    <div className="space-y-5">
       <DetailHeader
         backHref="/as"
         backLabel="A/S 관리"
         title={request.product_name}
         badges={
           <>
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color}`}>
-              <Icon size={12} />
-              {cfg.label}
-            </span>
-            {isOverdue && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
-                <AlertCircle size={12} />
-                기한 초과
-              </span>
-            )}
+            <Badge variant={AS_STATE_VARIANT[request.status]}>{AS_STATE_LABEL[request.status]}</Badge>
+            {isAsOverdue(request) && <Badge variant="destructive">예정일 지남</Badge>}
           </>
         }
-        meta={<span className="font-mono">{request.number}</span>}
+        meta={`${request.number}, ${dayjs(request.created_at).format('YYYY.MM.DD HH:mm')} 접수`}
       >
-        <ShareToChat entityType="as" entityId={request.id} label={request.number ?? request.product_name ?? 'A/S'} />
-        <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={handleDelete} disabled={isPending}>
-          삭제
+        <ShareToChat entityType="as" entityId={request.id} label={title} />
+        <Button variant="outline" className="h-11 text-red-700 hover:bg-red-50 hover:text-red-700 sm:h-9" onClick={handleDelete} disabled={isPending}>
+          <Trash2 size={16} /> 삭제
         </Button>
+        {canInspect && (
+          <Button asChild className="h-11 sm:h-9">
+            <Link href={`/as/${request.id}/inspect`}>{request.status === 'received' ? '검수 시작' : '검수 계속하기'}</Link>
+          </Button>
+        )}
+        {next && <Button className="h-11 sm:h-9" onClick={() => setNextOpen(true)} disabled={isPending}>{next.label}</Button>}
       </DetailHeader>
 
-      {/* 워크플로우 진행 표시 */}
-      <div className="bg-white border rounded-xl p-4">
-        <div className="flex items-center justify-between">
-          {STATUS_ORDER.map((s, i) => {
-            const sCfg = STATUS_CONFIG[s];
-            const SIcon = sCfg.icon;
-            const currentIdx = STATUS_ORDER.indexOf(request.status);
-            const isDone = i < currentIdx;
-            const isCurrent = i === currentIdx;
+      <HeroPanel
+        label="지금 상태"
+        headline={HEADLINE[request.status]}
+        note={[
+          request.assigned_to ? `담당 ${request.assigned_to}` : '담당자가 아직 없습니다',
+          request.estimated_completion_at && !request.completed_at && `${dayjs(request.estimated_completion_at).format('M월 D일')} 완료 예정`,
+        ].filter(Boolean).join(', ')}
+      >
+        <StepTrack label="A/S 진행 단계" steps={['접수', '검수', '수리', '수리 완료', '반납']} current={request.status === 'returned' ? AS_STATUSES.length : step} />
+      </HeroPanel>
 
-            return (
-              <div key={s} className="flex items-center flex-1">
-                <div className="flex flex-col items-center flex-1">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1 ${
-                    isCurrent ? 'bg-primary text-white' :
-                    isDone ? 'bg-green-500 text-white' :
-                    'bg-gray-100 text-gray-400'
-                  }`}>
-                    {isDone ? <CheckCircle2 size={16} /> : <SIcon size={16} />}
-                  </div>
-                  <span className={`text-[10px] font-medium text-center leading-tight ${
-                    isCurrent ? 'text-gray-900' : isDone ? 'text-green-600' : 'text-gray-400'
-                  }`}>
-                    {sCfg.label}
-                  </span>
-                </div>
-                {i < STATUS_ORDER.length - 1 && (
-                  <div className={`h-px flex-1 mx-1 mb-5 ${
-                    i < currentIdx ? 'bg-green-400' : 'bg-gray-200'
-                  }`} />
-                )}
-              </div>
-            );
-          })}
-        </div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          <Panel title="증상" caption="고객이 말한 내용">
+            <p className="text-sm leading-relaxed whitespace-pre-wrap text-gray-800">{request.symptom}</p>
+          </Panel>
 
-        {/* 상태 변경 */}
-        <div className="mt-4 pt-4 border-t space-y-3">
-          {/* 접수 → 검수 시작: 검수 페이지로 이동 */}
-          {request.status === 'received' && (
-            <div className="flex items-center gap-2">
-              <Link
-                href={`/as/${request.id}/inspect`}
-                className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                <Search size={15} />
-                검수 시작
-              </Link>
-              <span className="text-xs text-gray-400">→ 검수 내용 입력 페이지로 이동</span>
-            </div>
-          )}
-
-          {/* 검수중: 검수 페이지로 이동 안내 */}
-          {request.status === 'inspecting' && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 px-3 py-2.5 bg-blue-50 border border-blue-100 rounded-lg text-blue-700 text-sm">
-                <Search size={15} className="shrink-0" />
-                검수가 진행 중입니다. 검수 내용을 입력하고 완료해주세요.
-              </div>
-              <Link
-                href={`/as/${request.id}/inspect`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                <ChevronRight size={15} />
-                검수 계속하기
-              </Link>
-            </div>
-          )}
-
-          {/* 수리중 / 수리완료: 일반 상태 전환 */}
-          {(request.status === 'repairing' || request.status === 'completed') && nextStatus && (
-            showStatusMemo ? (
-              <div className="space-y-2">
-                <textarea
-                  value={statusMemo}
-                  onChange={(e) => setStatusMemo(e.target.value)}
-                  rows={2}
-                  placeholder="메모 (선택사항)"
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 resize-none"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowStatusMemo(false)}
-                    className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStatusChange(nextStatus)}
-                    disabled={isPending}
-                    className="flex items-center gap-2 px-5 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
-                  >
-                    {isPending && <Loader2 size={14} className="animate-spin" />}
-                    {NEXT_STATUS_LABEL[request.status]} 처리
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowStatusMemo(true)}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-primary text-white text-sm font-bold rounded-lg hover:bg-primary/90 transition-colors"
-                >
-                  <ChevronRight size={16} />
-                  {NEXT_STATUS_LABEL[request.status]}
-                </button>
-                <span className="text-xs text-gray-400">
-                  → {STATUS_CONFIG[nextStatus].label}
-                </span>
-              </div>
-            )
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* 고객 / 제품 정보 */}
-        <div className="bg-white border rounded-xl p-4 space-y-3">
-          <h2 className="text-sm font-bold text-gray-700">고객 · 제품</h2>
-          <dl className="space-y-2 text-sm">
-            {request.companies && (
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">거래처</dt>
-                <dd className="font-medium text-gray-900">{request.companies.name}</dd>
-              </div>
+          <Panel
+            title="검수 결과"
+            action={canInspect && (
+              <Button asChild variant="outline" size="sm" className="h-11 sm:h-8">
+                <Link href={`/as/${request.id}/inspect`}>{request.inspection_content ? '검수 수정' : '검수 입력'}</Link>
+              </Button>
             )}
-            {request.customer_name && (
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">고객명</dt>
-                <dd className="text-gray-900">{request.customer_name}</dd>
-              </div>
-            )}
-            {request.customer_phone && (
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">연락처</dt>
-                <dd className="text-gray-900">{request.customer_phone}</dd>
-              </div>
-            )}
-            <div className="flex gap-2">
-              <dt className="text-gray-400 w-20 shrink-0">제품명</dt>
-              <dd className="font-medium text-gray-900">{request.product_name}</dd>
-            </div>
-            {request.serial_number && (
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">시리얼</dt>
-                <dd className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-xs text-gray-700 bg-gray-50 px-2 py-0.5 rounded">
-                    {request.serial_number}
-                  </span>
-                  {warranty === 'loading' && (
-                    <span className="text-xs text-gray-400">보증 조회 중…</span>
-                  )}
-                  {warranty !== 'loading' && (() => {
-                    const shippedAt = warranty?.shippedAt ?? null;
-                    if (!shippedAt) return (
-                      <span className="text-xs text-gray-400">보증 대상 아님</span>
-                    );
-                    const daysLeft = dayjs(shippedAt).add(12, 'month').diff(dayjs(), 'day');
-                    if (daysLeft < 0) return (
-                      <span className="flex items-center gap-1 text-xs text-red-500 font-medium">
-                        <ShieldOff size={12} /> 보증 대상 아님
-                      </span>
-                    );
-                    return (
-                      <span className="flex items-center gap-1 text-xs text-green-700 font-medium">
-                        <ShieldCheck size={12} /> 보증 {daysLeft}일 남음
-                      </span>
-                    );
-                  })()}
-                </dd>
-              </div>
-            )}
-            <div className="flex gap-2">
-              <dt className="text-gray-400 w-20 shrink-0">접수일시</dt>
-              <dd className="text-gray-700">{dayjs(request.created_at).format('YYYY.MM.DD HH:mm')}</dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* 처리 정보 */}
-        <div className="bg-white border rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-gray-700">처리 정보</h2>
-            <button
-              type="button"
-              onClick={() => setEditingInfo(!editingInfo)}
-              className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1"
-            >
-              {editingInfo ? <X size={13} /> : <Edit2 size={13} />}
-              {editingInfo ? '취소' : '편집'}
-            </button>
-          </div>
-
-          {editingInfo ? (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">담당자</label>
-                <input
-                  type="text"
-                  value={editAssigned}
-                  onChange={(e) => setEditAssigned(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">완료 예정일</label>
-                <input
-                  type="date"
-                  value={editEstimated}
-                  onChange={(e) => setEditEstimated(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">수리 비용 (원)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={editCost}
-                  onChange={(e) => setEditCost(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">비고</label>
-                <input
-                  type="text"
-                  value={editMemo}
-                  onChange={(e) => setEditMemo(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleSaveInfo}
-                disabled={isPending}
-                className="flex items-center gap-2 w-full justify-center px-4 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              >
-                {isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                저장
-              </button>
-            </div>
-          ) : (
-            <dl className="space-y-2 text-sm">
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">담당자</dt>
-                <dd className="text-gray-900">{request.assigned_to ?? <span className="text-gray-300">미배정</span>}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">완료 예정</dt>
-                <dd className={`font-medium ${isOverdue ? 'text-red-600' : 'text-gray-900'}`}>
-                  {request.estimated_completion_at
-                    ? dayjs(request.estimated_completion_at).format('YYYY.MM.DD')
-                    : <span className="text-gray-300 font-normal">미설정</span>}
-                  {isOverdue && <span className="ml-1 text-xs">(초과)</span>}
-                </dd>
-              </div>
-              {request.completed_at && (
-                <div className="flex gap-2">
-                  <dt className="text-gray-400 w-20 shrink-0">완료일시</dt>
-                  <dd className="text-green-700 font-medium">{dayjs(request.completed_at).format('YYYY.MM.DD HH:mm')}</dd>
-                </div>
-              )}
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-20 shrink-0">수리 비용</dt>
-                <dd className="font-semibold text-gray-900">
-                  {request.repair_cost != null
-                    ? `${request.repair_cost.toLocaleString()}원`
-                    : <span className="text-gray-300 font-normal">미입력</span>}
-                </dd>
-              </div>
-              {request.memo && (
-                <div className="flex gap-2">
-                  <dt className="text-gray-400 w-20 shrink-0">비고</dt>
-                  <dd className="text-gray-700">{request.memo}</dd>
-                </div>
-              )}
-            </dl>
-          )}
-        </div>
-      </div>
-
-      {/* 고객 요청사항 */}
-      <div className="bg-white border rounded-xl p-4 space-y-3">
-        <h2 className="text-sm font-bold text-gray-700">고객 요청사항</h2>
-        <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{request.symptom}</p>
-      </div>
-
-      {/* 검수사항 */}
-      <div className={`border rounded-xl p-4 space-y-3 ${
-        request.status === 'inspecting' ? 'bg-blue-50 border-blue-200' : 'bg-white'
-      }`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-gray-700">검수사항</h2>
-            {request.status === 'inspecting' && (
-              <span className="text-[10px] font-semibold bg-blue-600 text-white px-2 py-0.5 rounded-full">
-                진행 중
-              </span>
-            )}
-          </div>
-          {(request.status === 'inspecting' || request.status === 'received') && (
-            <Link
-              href={`/as/${request.id}/inspect`}
-              className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 font-medium"
-            >
-              <Edit2 size={13} />
-              {request.inspection_content ? '검수 수정' : '검수 입력'}
-            </Link>
-          )}
-        </div>
-
-        {request.inspection_content ? (
-          <div className="space-y-3">
-            <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
-              {request.inspection_content}
-            </p>
+          >
+            {request.inspection_content
+              ? <p className="text-sm leading-relaxed whitespace-pre-wrap text-gray-800">{request.inspection_content}</p>
+              : <p className="text-sm text-gray-500">아직 적은 내용이 없습니다</p>}
             {request.defective_parts.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {request.defective_parts.map((p) => (
-                  <span key={p} className="text-xs bg-red-50 text-red-600 border border-red-100 px-2.5 py-1 rounded-full font-medium">
-                    {p}
-                  </span>
-                ))}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {request.defective_parts.map((part) => <Badge key={part} variant="secondary">{part}</Badge>)}
               </div>
             )}
-          </div>
-        ) : (
-          <p className="text-sm text-gray-400 italic">
-            {request.status === 'inspecting'
-              ? '검수 내용을 입력해주세요 →'
-              : '검수사항이 입력되지 않았습니다'}
-          </p>
-        )}
-      </div>
+          </Panel>
 
-      {/* 수리 내용 */}
-      <div className="bg-white border rounded-xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-gray-700">수리 내용</h2>
-          {!editingRepair && (
-            <button
-              type="button"
-              onClick={() => setEditingRepair(true)}
-              className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1"
-            >
-              <Edit2 size={13} />
-              {request.repair_content ? '수정' : '작성'}
-            </button>
-          )}
+          <AsRepairPanel requestId={request.id} content={request.repair_content} />
+
+          <Panel>
+            <RecordThread entityType="as" entityId={request.id} entityLabel={title} />
+          </Panel>
         </div>
 
-        {editingRepair ? (
-          <div className="space-y-2">
-            <textarea
-              value={repairContent}
-              onChange={(e) => setRepairContent(e.target.value)}
-              rows={5}
-              placeholder="수리 내용, 교체 부품, 테스트 결과 등을 기록하세요"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 resize-none"
+        <div className="min-w-0 space-y-5">
+          <AsProcessPanel request={request} />
+
+          <Panel title="고객과 제품">
+            <InfoRows
+              rows={[
+                { label: '거래처', value: request.companies && <Link href={`/companies/${request.companies.id}`} className="text-blue-700 hover:underline">{request.companies.name}</Link> },
+                { label: '이름', value: request.customer_name },
+                { label: '연락처', value: request.customer_phone && <a href={`tel:${request.customer_phone}`} className="text-blue-700 hover:underline">{request.customer_phone}</a> },
+                { label: '제품', value: request.products ? <Link href={`/products/${request.products.id}`} className="text-blue-700 hover:underline">{request.product_name}</Link> : request.product_name },
+                { label: '시리얼', value: request.serial_number && <SerialWarranty serial={request.serial_number} /> },
+              ]}
             />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => { setEditingRepair(false); setRepairContent(request.repair_content ?? ''); }}
-                className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveRepair}
-                disabled={isPending}
-                className="flex items-center gap-2 px-5 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              >
-                {isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                저장
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div>
-            {request.repair_content ? (
-              <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
-                {request.repair_content}
-              </p>
+          </Panel>
+
+          <Panel title="처리 이력">
+            {request.as_logs.length === 0 ? (
+              <p className="text-sm text-gray-500">이력이 없습니다</p>
             ) : (
-              <p className="text-sm text-gray-300 italic">수리 내용이 아직 입력되지 않았습니다</p>
+              <ol>
+                {[...request.as_logs].reverse().map((log, i, logs) => (
+                  <li key={log.id} className="relative pb-4 pl-5 last:pb-0">
+                    {i < logs.length - 1 && <span aria-hidden className="absolute top-3 bottom-[-6px] left-[3.5px] w-px bg-gray-200" />}
+                    <span aria-hidden className={`absolute top-1.5 left-0 h-2 w-2 rounded-full ${i === 0 ? 'bg-blue-700' : 'bg-gray-300'}`} />
+                    <p className="text-sm font-medium text-gray-900">{AS_STATUS_LABEL[log.status] ?? log.status}</p>
+                    {log.content && log.content !== AS_STATUS_LABEL[log.status] && <p className="mt-0.5 text-sm break-keep text-gray-700">{log.content}</p>}
+                    <p className="mt-0.5 text-[13px] text-gray-500 tabular-nums">
+                      {[dayjs(log.created_at).format('MM.DD HH:mm'), log.created_by_name].filter(Boolean).join(', ')}
+                    </p>
+                  </li>
+                ))}
+              </ol>
             )}
-          </div>
-        )}
+          </Panel>
+        </div>
       </div>
 
-      {/* 처리 이력 */}
-      <div className="bg-white border rounded-xl p-4 space-y-3">
-        <h2 className="text-sm font-bold text-gray-700">처리 이력</h2>
-
-        {request.as_logs.length === 0 ? (
-          <p className="text-sm text-gray-300 italic">이력이 없습니다</p>
-        ) : (
-          <div className="space-y-0">
-            {request.as_logs.map((log, i) => {
-              const lCfg = STATUS_CONFIG[log.status as AsStatus] ?? STATUS_CONFIG.received;
-              const LIcon = lCfg.icon;
-              const isLast = i === request.as_logs.length - 1;
-              return (
-                <div key={log.id} className="flex gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${lCfg.bg}`}>
-                      <LIcon size={14} className={lCfg.color} />
-                    </div>
-                    {!isLast && <div className="w-px flex-1 bg-gray-100 my-1" />}
-                  </div>
-                  <div className="pb-4">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-semibold ${lCfg.color}`}>{lCfg.label}</span>
-                      <span className="text-xs text-gray-400">{dayjs(log.created_at).format('MM.DD HH:mm')}</span>
-                      {log.created_by_name && (
-                        <span className="text-xs text-gray-400">· {log.created_by_name}</span>
-                      )}
-                    </div>
-                    {log.content && (
-                      <p className="text-sm text-gray-700 mt-0.5">{log.content}</p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 레코드 스레드 — 이 A/S 건에 붙는 대화 + 역링크 */}
-      <div className="bg-white border rounded-xl p-4">
-        <RecordThread
-          entityType="as"
-          entityId={request.id}
-          entityLabel={request.number ?? request.product_name ?? 'A/S'}
+      {nextOpen && next && (
+        <NoteDialog
+          title={next.label}
+          description={`${AS_STATE_LABEL[request.status]}에서 다음 단계로 넘깁니다. 남길 말이 있으면 적어 주세요.`}
+          placeholder="메모 (선택)"
+          submitLabel={next.label}
+          pending={isPending}
+          onSubmit={handleNext}
+          onClose={() => setNextOpen(false)}
         />
-      </div>
+      )}
     </div>
   );
 }

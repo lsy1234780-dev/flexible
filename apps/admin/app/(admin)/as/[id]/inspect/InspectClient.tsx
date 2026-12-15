@@ -4,12 +4,18 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { Search, CheckCircle2, Loader2 } from 'lucide-react';
-import { completeInspection, updateAsStatus } from '@/actions/asRequests';
-import { DEFECTIVE_PART_OPTIONS } from '@/lib/asConstants';
-import type { AsStatus } from '@/lib/asConstants';
-import DetailHeader from '@/components/DetailHeader';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import DetailHeader from '@/components/DetailHeader';
+import EmptyState from '@/components/EmptyState';
+import InfoRows from '@/components/InfoRows';
+import Panel from '@/components/Panel';
+import { completeInspection, updateAsStatus } from '@/actions/asRequests';
+import type { AsStatus } from '@/lib/asConstants';
+import { AS_STATE_LABEL, AS_STATE_VARIANT } from '../../asStatus';
+import PartPicker from '../../PartPicker';
 
 interface AsRequest {
   id: string;
@@ -38,205 +44,107 @@ export default function InspectClient({ request, currentUserName }: Props) {
   const [customPart, setCustomPart] = useState('');
 
   // 접수 상태로 들어왔으면 먼저 검수중으로 전환
-  const [statusReady, setStatusReady] = useState(request.status === 'inspecting');
+  const [started, setStarted] = useState(request.status === 'inspecting');
+  const status: AsStatus = started ? 'inspecting' : 'received';
 
   function togglePart(part: string) {
-    setSelectedParts((prev) =>
-      prev.includes(part) ? prev.filter((p) => p !== part) : [...prev, part],
-    );
+    setSelectedParts((prev) => (prev.includes(part) ? prev.filter((p) => p !== part) : [...prev, part]));
   }
 
   function addCustomPart() {
     const trimmed = customPart.trim();
-    if (!trimmed || selectedParts.includes(trimmed)) return;
-    setSelectedParts((prev) => [...prev, trimmed]);
+    if (!trimmed) return;
+    if (!selectedParts.includes(trimmed)) setSelectedParts((prev) => [...prev, trimmed]);
     setCustomPart('');
   }
 
   function handleStartInspection() {
     startTransition(async () => {
       const result = await updateAsStatus(request.id, 'inspecting', '검수 시작', currentUserName || '검수자');
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      setStatusReady(true);
+      if (result.error) { toast.error(result.error); return; }
+      setStarted(true);
     });
   }
 
   function handleComplete() {
-    if (!inspectionContent.trim()) {
-      toast.error('고장 진단 내용을 입력해주세요');
-      return;
-    }
+    if (!inspectionContent.trim()) { toast.error('고장 진단 내용을 입력해주세요'); return; }
     startTransition(async () => {
       const result = await completeInspection(request.id, inspectionContent, selectedParts, currentUserName || '검수자');
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success('검수 완료 — 수리팀으로 넘어갑니다');
+      if (result.error) { toast.error(result.error); return; }
+      toast.success('검수를 마치고 수리로 넘겼습니다');
       router.push(`/as/${request.id}`);
     });
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      {/* 헤더 */}
+    <div className="space-y-5">
       <DetailHeader
         backHref={`/as/${request.id}`}
         backLabel="A/S 상세"
         title={request.product_name}
-        badges={<Badge>검수 단계</Badge>}
-        meta={
-          <>
-            <span className="mr-3 font-mono">{request.number}</span>
-            {currentUserName && <>검수자 {currentUserName}</>}
-          </>
-        }
+        badges={<Badge variant={AS_STATE_VARIANT[status]}>{AS_STATE_LABEL[status]}</Badge>}
+        meta={[request.number, currentUserName && `검수자 ${currentUserName}`].filter(Boolean).join(', ')}
       />
 
-      {/* 고객 요청사항 (참조용) */}
-      <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-2">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">고객 요청사항</p>
-        <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{request.symptom}</p>
-        {request.companies && (
-          <p className="text-xs text-gray-400">거래처: {request.companies.name}</p>
-        )}
-        {request.customer_name && (
-          <p className="text-xs text-gray-400">고객명: {request.customer_name}</p>
-        )}
-        {request.serial_number && (
-          <p className="text-xs text-gray-400 font-mono">S/N: {request.serial_number}</p>
-        )}
-      </div>
-
-      {/* 검수 시작 전: 검수 시작 버튼 */}
-      {!statusReady && (
-        <div className="bg-white border rounded-xl p-6 flex flex-col items-center gap-4 text-center">
-          <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center">
-            <Search size={26} className="text-blue-600" />
-          </div>
-          <div>
-            <p className="font-semibold text-gray-800">검수를 시작하시겠습니까?</p>
-            <p className="text-sm text-gray-400 mt-1">검수 시작 후 고장 내용을 입력해주세요</p>
-          </div>
-          <button
-            type="button"
-            onClick={handleStartInspection}
-            disabled={isPending}
-            className="flex items-center gap-2 px-8 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors"
-          >
-            {isPending && <Loader2 size={16} className="animate-spin" />}
-            검수 시작
-          </button>
-        </div>
-      )}
-
-      {/* 검수 시작 후: 검수 입력 폼 */}
-      {statusReady && (
-        <div className="space-y-5">
-          {/* 고장 진단 내용 */}
-          <div className="bg-white border rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-gray-800">고장 진단 내용</h2>
-              <span className="text-red-500 text-xs font-semibold">필수</span>
-            </div>
-            <textarea
-              value={inspectionContent}
-              onChange={(e) => setInspectionContent(e.target.value)}
-              rows={6}
-              placeholder={`검수한 결과를 상세히 입력하세요\n\n예) 충전 포트 핀 부식 확인. 배터리 완전 방전 상태. 외부 충격 흔적 없음.`}
-              className="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+      <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <Panel title="접수 내용" className="self-start">
+          <p className="mb-4 text-sm leading-relaxed whitespace-pre-wrap text-gray-800">{request.symptom}</p>
+          <div className="border-t border-gray-100 pt-4">
+            <InfoRows
+              rows={[
+                { label: '거래처', value: request.companies?.name },
+                { label: '이름', value: request.customer_name },
+                { label: '시리얼', value: request.serial_number },
+              ]}
             />
           </div>
+        </Panel>
 
-          {/* 고장 부위 선택 */}
-          <div className="bg-white border rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-bold text-gray-800">고장 부위</h2>
-            <div className="flex flex-wrap gap-2">
-              {DEFECTIVE_PART_OPTIONS.map((part) => (
-                <button
-                  key={part}
-                  type="button"
-                  onClick={() => togglePart(part)}
-                  className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${
-                    selectedParts.includes(part)
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'
-                  }`}
-                >
-                  {part}
-                </button>
-              ))}
-            </div>
-
-            {/* 직접 입력 */}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={customPart}
-                onChange={(e) => setCustomPart(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && addCustomPart()}
-                placeholder="직접 입력 후 Enter"
-                className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        {started ? (
+          <div className="min-w-0 space-y-5">
+            <Panel title="고장 진단" caption="꼭 적어야 합니다">
+              <Textarea
+                aria-label="고장 진단"
+                value={inspectionContent}
+                onChange={(e) => setInspectionContent(e.target.value)}
+                rows={6}
+                placeholder="예) 충전 포트 핀이 부식됨. 배터리 완전 방전. 외부 충격 흔적 없음."
+                className="min-h-36"
               />
-              <button
-                type="button"
-                onClick={addCustomPart}
-                className="px-4 py-2 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                추가
-              </button>
-            </div>
+            </Panel>
 
-            {/* 선택된 부위 */}
-            {selectedParts.length > 0 && (
-              <div>
-                <p className="text-xs text-gray-400 mb-2">선택된 고장 부위 ({selectedParts.length})</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedParts.map((part) => (
-                    <span
-                      key={part}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-red-50 text-red-600 border border-red-100"
-                    >
-                      {part}
-                      <button
-                        type="button"
-                        onClick={() => togglePart(part)}
-                        className="ml-0.5 hover:text-red-800"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
+            <Panel title="고장 부위" caption={selectedParts.length > 0 ? `${selectedParts.length}개 고름` : '여러 개 고를 수 있습니다'}>
+              <PartPicker selected={selectedParts} onToggle={togglePart} />
+              <div className="mt-3 flex max-w-sm gap-2">
+                <Input
+                  aria-label="목록에 없는 고장 부위"
+                  value={customPart}
+                  onChange={(e) => setCustomPart(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addCustomPart(); }}
+                  placeholder="목록에 없으면 직접 입력"
+                  className="h-11 sm:h-9"
+                />
+                <Button variant="outline" className="h-11 sm:h-9" onClick={addCustomPart}>추가</Button>
               </div>
-            )}
-          </div>
+            </Panel>
 
-          {/* 검수 완료 버튼 */}
-          <div className="flex gap-3">
-            <Link
-              href={`/as/${request.id}`}
-              className="px-6 py-3 border border-gray-200 text-gray-600 text-sm font-medium rounded-xl hover:bg-gray-50 transition-colors"
-            >
-              나중에 계속
-            </Link>
-            <button
-              type="button"
-              onClick={handleComplete}
-              disabled={isPending || !inspectionContent.trim()}
-              className="flex-1 flex items-center justify-center gap-2 py-3 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90 disabled:opacity-40 transition-colors"
-            >
-              {isPending
-                ? <Loader2 size={16} className="animate-spin" />
-                : <CheckCircle2 size={16} />}
-              검수 완료 — 수리팀으로 넘기기
-            </button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button asChild variant="outline" className="h-11 sm:h-10"><Link href={`/as/${request.id}`}>나중에 계속</Link></Button>
+              <Button className="h-11 sm:h-10" onClick={handleComplete} disabled={isPending || !inspectionContent.trim()}>
+                {isPending ? '처리 중...' : '검수 마치고 수리로 넘기기'}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <Panel>
+            <EmptyState
+              title="아직 검수를 시작하지 않았습니다"
+              description="시작하면 상태가 '검수 중'으로 바뀌고 진단 내용을 적을 수 있습니다"
+              action={<Button className="h-11 sm:h-10" onClick={handleStartInspection} disabled={isPending}>{isPending ? '처리 중...' : '검수 시작'}</Button>}
+            />
+          </Panel>
+        )}
+      </div>
     </div>
   );
 }

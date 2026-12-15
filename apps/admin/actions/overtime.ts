@@ -88,7 +88,7 @@ export async function cancelOvertime(id: string) {
 }
 
 export async function getMyOvertime(year: number): Promise<OvertimeRequest[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewMyOvertime();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];
@@ -113,7 +113,7 @@ export interface TeamOvertimeRow {
 
 // 해당 월 승인된 초과근무 — 인별 합계 (팀 현황·CSV 요약용)
 export async function getTeamOvertimeStats(year: number, month: number): Promise<TeamOvertimeRow[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewTeamOvertime();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];

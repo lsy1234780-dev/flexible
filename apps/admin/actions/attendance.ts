@@ -176,7 +176,7 @@ export async function updateAttendancePolicy(fields: {
 // ─── 출퇴근 ───
 
 export async function getMyTodayRecord(): Promise<AttendanceRecord | null> {
-  if (process.env.PREVIEW_MODE === 'true') return null;
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewTodayRecord();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return null;
@@ -278,7 +278,7 @@ export async function clockOut() {
 
 // 월 기록 (캘린더용)
 export async function getMyMonthRecords(year: number, month: number): Promise<AttendanceRecord[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewMonthRecords(year, month);
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];
@@ -310,7 +310,7 @@ export async function getMyWeeklySummary(): Promise<WeeklySummary> {
   const weekStart = today.subtract(dow === 0 ? 6 : dow - 1, 'day').startOf('day');
 
   if (process.env.PREVIEW_MODE === 'true') {
-    return { weekStart: weekStart.format('YYYY-MM-DD'), totalMinutes: 0, weeklyMaxMinutes: policy.weekly_max_minutes, overLimit: false };
+    return { weekStart: weekStart.format('YYYY-MM-DD'), totalMinutes: 984, weeklyMaxMinutes: 3120, overLimit: false };
   }
 
   const supabase = await createClient();
@@ -336,7 +336,7 @@ export async function getMyWeeklySummary(): Promise<WeeklySummary> {
 // ─── 공휴일 ───
 
 export async function getHolidays(year: number): Promise<{ id: string; holiday_date: string; name: string }[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewHolidays(year);
   const supabase = await createClient();
   const { data } = await supabase
     .from('holidays')
@@ -376,7 +376,7 @@ export async function deleteHoliday(id: string) {
 // 오늘 팀원별 상태 — RLS가 관리자 아닌 유저에게는 본인 기록만 돌려주므로
 // 관리자가 아니면 자연스럽게 자기 것만 보이지만, 페이지에서 한 번 더 게이트한다.
 export async function getTeamTodayStatus(): Promise<TeamMemberStatus[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewTeamToday();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];
@@ -438,7 +438,7 @@ export interface WorkTypeStatRow {
 
 // 해당 월 팀원별 근무 형태 분포. 관리자만 (RLS가 이미 팀 전체를 관리자에게만 돌려주지만 명시적으로 게이트).
 export async function getTeamWorkTypeStats(year: number, month: number): Promise<WorkTypeStatRow[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewWorkTypeStats();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];

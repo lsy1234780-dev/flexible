@@ -201,7 +201,7 @@ export async function cancelLeaveRequest(id: string) {
 }
 
 export async function getMyLeaveRequests(year: number): Promise<LeaveRequest[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewMyLeaves();
   const supabase = await createClient();
   const me = await getCurrentUser();
   if (!me) return [];
@@ -325,7 +325,7 @@ export interface TeamLeaveItem {
 
 // 기간과 겹치는 팀 휴가 (승인 + 대기). 부재 현황판·"그날 이미 김대리 연차" 충돌 표시 공용.
 export async function getTeamLeaves(from: string, to: string): Promise<TeamLeaveItem[]> {
-  if (process.env.PREVIEW_MODE === 'true') return [];
+  if (process.env.PREVIEW_MODE === 'true') return (await import('@/lib/previewAttendance')).previewTeamLeaves(from);
   const supabase = await createClient();
   const { data } = await supabase
     .from('leave_requests')

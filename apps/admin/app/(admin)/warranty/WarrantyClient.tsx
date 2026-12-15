@@ -1,27 +1,27 @@
 'use client';
 
-import { useState, useEffect, useMemo, useTransition } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { ShieldCheck, ShieldOff, Search, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/ui/data-table';
-import { getAllShippedItems, getShippedFilterOptions } from '@/actions/products';
-import ShippedItemDetailModal from '@/components/ShippedItemDetailModal';
-import Link from 'next/link';
 import dayjs from 'dayjs';
-import { Segmented } from '@/components/ui/segmented';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import HeroCounts from '@/components/HeroCounts';
+import HeroPanel from '@/components/HeroPanel';
+import Pager from '@/components/Pager';
+import SearchInput from '@/components/SearchInput';
+import ShippedItemDetailModal from '@/components/ShippedItemDetailModal';
+import WarrantyBadge from '@/components/WarrantyBadge';
+import { getAllShippedItems, getShippedFilterOptions } from '@/actions/products';
+import { getWarranty, WARRANTY_NEAR_DAYS } from '@/lib/warranty';
 
 type ShippedItem = Awaited<ReturnType<typeof getAllShippedItems>>['items'][number];
-type WarrantyStatus = 'valid' | 'expired' | 'unknown';
-type WarrantyFilter = 'all' | 'valid' | 'expired';
+type WarrantyFilter = 'valid' | 'expired';
 
 interface Row {
   id: string;
-  productId: string;
   productName: string;
   productBarcode: string;
   serialLabel: string;
@@ -29,322 +29,235 @@ interface Row {
   companyName: string;
   orderNumber: string;
   shippedAt: string | null;
-  warrantyExpiresAt: string | null;
-  warrantyStatus: WarrantyStatus;
-  daysLeft: number | null;
 }
 
-function calcWarranty(shippedAt: string | null) {
-  if (!shippedAt) return { warrantyExpiresAt: null, warrantyStatus: 'unknown' as WarrantyStatus, daysLeft: null };
-  const expiresAt = dayjs(shippedAt).add(12, 'month');
-  const daysLeft = expiresAt.diff(dayjs(), 'day');
-  return { warrantyExpiresAt: expiresAt.format('YYYY-MM-DD'), warrantyStatus: (daysLeft >= 0 ? 'valid' : 'expired') as WarrantyStatus, daysLeft };
+interface FilterOptions {
+  companies: { id: string; name: string }[];
+  products: { id: string; name: string; barcode: string }[];
 }
+
+const PAGE_SIZE = 50;
+const ALL = '_all';
 
 function toRow(item: ShippedItem): Row {
   const inv = item.inventory_items as { serial_number: number | null; unit_barcode: string | null; manufacturer_serial: string | null } | null;
   const shipment = item.shipments as { shipped_at: string | null; completed_at: string | null; orders: { order_number: string | null; companies: { name: string } | null } | null } | null;
   const product = item.products as { id: string; name: string; barcode: string } | null;
-  const order = shipment?.orders ?? null;
-  const shippedAt = shipment?.shipped_at ?? shipment?.completed_at ?? null;
-  const { warrantyExpiresAt, warrantyStatus, daysLeft } = calcWarranty(shippedAt);
-  const serialParts: string[] = [];
-  if (inv?.unit_barcode) serialParts.push(inv.unit_barcode);
-  else if (inv?.serial_number != null) serialParts.push(`#${inv.serial_number}`);
   return {
     id: item.id,
-    productId: product?.id ?? '',
-    productName: product?.name ?? '—',
-    productBarcode: product?.barcode ?? '—',
-    serialLabel: serialParts.join(' / ') || `수량 ${item.quantity}개`,
+    productName: product?.name ?? '-',
+    productBarcode: product?.barcode ?? '-',
+    serialLabel: inv?.unit_barcode ?? (inv?.serial_number != null ? `${inv.serial_number}번` : `수량 ${item.quantity}개`),
     manufacturerSerial: inv?.manufacturer_serial ?? null,
-    companyName: order?.companies?.name ?? '—',
-    orderNumber: order?.order_number ?? '—',
-    shippedAt,
-    warrantyExpiresAt,
-    warrantyStatus,
-    daysLeft,
+    companyName: shipment?.orders?.companies?.name ?? '-',
+    orderNumber: shipment?.orders?.order_number ?? '-',
+    shippedAt: shipment?.shipped_at ?? shipment?.completed_at ?? null,
   };
 }
 
-function WarrantyBadge({ row }: { row: Row }) {
-  if (row.warrantyStatus === 'unknown') return <span className="text-xs text-gray-400">출고일 없음</span>;
-  if (row.warrantyStatus === 'expired') {
-    return (
-      <div className="flex items-center gap-1">
-        <ShieldOff size={13} className="text-red-400" />
-        <Badge variant="destructive" className="text-xs">보증 만료</Badge>
-      </div>
-    );
-  }
-  const daysLeft = row.daysLeft ?? 0;
-  const isNear = daysLeft <= 30;
-  return (
-    <div className="flex items-center gap-1">
-      <ShieldCheck size={13} className={isNear ? 'text-amber-500' : 'text-green-500'} />
-      <Badge variant={isNear ? 'warning' : 'success'}>
-        무상보증
-      </Badge>
-      <span className="text-xs text-gray-500">{daysLeft}일 남음</span>
-    </div>
-  );
+const formatDate = (date: string | null) => (date ? dayjs(date).format('YYYY.MM.DD') : '-');
+
+const matches = (row: Row, filter: WarrantyFilter) => getWarranty(row.shippedAt).status === filter;
+
+function isNearExpiry(row: Row): boolean {
+  const { status, daysLeft } = getWarranty(row.shippedAt);
+  return status === 'valid' && daysLeft <= WARRANTY_NEAR_DAYS;
 }
 
-const PAGE_SIZE = 50;
+const columns: ColumnDef<Row, unknown>[] = [
+  {
+    accessorKey: 'productName',
+    header: '제품',
+    enableSorting: false,
+    cell: ({ row }) => (
+      <div>
+        <p className="font-medium text-gray-900">{row.original.productName}</p>
+        <p className="mt-0.5 text-[13px] text-gray-500 tabular-nums">{row.original.productBarcode}</p>
+      </div>
+    ),
+  },
+  {
+    accessorKey: 'serialLabel',
+    header: '시리얼',
+    enableSorting: false,
+    cell: ({ row }) => (
+      <div className="tabular-nums">
+        <p className="text-gray-700">{row.original.serialLabel}</p>
+        {row.original.manufacturerSerial && <p className="mt-0.5 text-[13px] text-gray-500">{row.original.manufacturerSerial}</p>}
+      </div>
+    ),
+  },
+  {
+    accessorKey: 'companyName',
+    header: '납품 업체',
+    enableSorting: false,
+    cell: ({ row }) => (
+      <div>
+        <p className="text-gray-700">{row.original.companyName}</p>
+        <p className="mt-0.5 text-[13px] text-gray-500">{row.original.orderNumber}</p>
+      </div>
+    ),
+  },
+  { accessorKey: 'shippedAt', header: '출고일', enableSorting: false, cell: ({ row }) => <span className="text-gray-600 tabular-nums">{formatDate(row.original.shippedAt)}</span> },
+  {
+    id: 'warranty',
+    header: '보증',
+    enableSorting: false,
+    cell: ({ row }) => {
+      const { expiresAt } = getWarranty(row.original.shippedAt);
+      return (
+        <div>
+          <WarrantyBadge shippedAt={row.original.shippedAt} />
+          {expiresAt && <p className="mt-1 text-[13px] text-gray-500 tabular-nums">{expiresAt}까지</p>}
+        </div>
+      );
+    },
+  },
+];
 
 export default function WarrantyClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const initialProductId = searchParams.get('product') ?? '';
-  const initialProductName = searchParams.get('productName') ?? '';
-
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [companyId, setCompanyId] = useState('');
-  const [productId, setProductId] = useState(initialProductId);
-  const [warrantyFilter, setWarrantyFilter] = useState<WarrantyFilter>('all');
-  const [loading, startTransition] = useTransition();
+  const [productId, setProductId] = useState(searchParams.get('product') ?? '');
+  const [warrantyFilter, setWarrantyFilter] = useState<WarrantyFilter | null>(null);
+  const [isPending, startTransition] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const [filterOptions, setFilterOptions] = useState<{
-    companies: { id: string; name: string }[];
-    products: { id: string; name: string; barcode: string }[];
-  }>({ companies: [], products: [] });
+  const [options, setOptions] = useState<FilterOptions>({ companies: [], products: [] });
 
   useEffect(() => {
-    getShippedFilterOptions().then(setFilterOptions).catch(() => {});
+    getShippedFilterOptions().then(setOptions).catch(() => {});
   }, []);
 
-  function load(p: number, q: string, cid: string, pid: string) {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchInput === search) return;
+      setSearch(searchInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, search]);
+
+  const fetchRows = useCallback(() => {
+    let stale = false;
     startTransition(async () => {
-      const result = await getAllShippedItems({
-        search: q,
-        page: p,
-        pageSize: PAGE_SIZE,
-        companyId: cid || undefined,
-        productId: pid || undefined,
-      });
-      setRows(result.items.map(toRow));
-      setTotal(result.total);
+      try {
+        const result = await getAllShippedItems({ search, page, pageSize: PAGE_SIZE, companyId: companyId || undefined, productId: productId || undefined });
+        if (stale) return;
+        setRows(result.items.map(toRow));
+        setTotal(result.total);
+      } catch (e) {
+        if (!stale) toast.error(e instanceof Error ? e.message : '출고 내역을 불러오지 못했습니다');
+      }
     });
+    return () => { stale = true; };
+  }, [search, page, companyId, productId]);
+
+  useEffect(() => fetchRows(), [fetchRows]);
+
+  // 재고 화면에서 제품을 물고 들어온 주소는, 조건을 바꾸면 더 맞지 않으므로 지운다
+  function dropProductParam() {
+    if (searchParams.get('product')) router.replace('/warranty');
   }
 
-  useEffect(() => {
-    load(1, search, companyId, productId);
-  }, []);
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
+  function handleCompanyChange(value: string) {
+    setCompanyId(value === ALL ? '' : value);
     setPage(1);
-    load(1, search, companyId, productId);
-    if (initialProductId && !productId) router.replace('/warranty');
   }
 
-  function handleCompanyChange(val: string) {
-    const next = val === '_all' ? '' : val;
-    setCompanyId(next);
+  function handleProductChange(value: string) {
+    setProductId(value === ALL ? '' : value);
     setPage(1);
-    load(1, search, next, productId);
-  }
-
-  function handleProductChange(val: string) {
-    const next = val === '_all' ? '' : val;
-    setProductId(next);
-    setPage(1);
-    load(1, search, companyId, next);
-    if (next !== initialProductId) router.replace('/warranty');
+    dropProductParam();
   }
 
   function clearFilters() {
+    setSearchInput('');
     setSearch('');
     setCompanyId('');
     setProductId('');
-    setWarrantyFilter('all');
+    setWarrantyFilter(null);
     setPage(1);
-    load(1, '', '', '');
-    router.replace('/warranty');
+    dropProductParam();
   }
 
-  function handlePage(next: number) {
-    setPage(next);
-    load(next, search, companyId, productId);
-  }
-
-  const hasActiveFilter = !!(search || companyId || productId || warrantyFilter !== 'all');
-
-  // warrantyFilter는 클라이언트 사이드 필터 (보증 만료는 날짜 계산 필요)
-  const displayRows = useMemo(() => {
-    if (warrantyFilter === 'all') return rows;
-    return rows.filter((r) => r.warrantyStatus === warrantyFilter);
-  }, [rows, warrantyFilter]);
-
-  const validCount = rows.filter((r) => r.warrantyStatus === 'valid').length;
-  const expiredCount = rows.filter((r) => r.warrantyStatus === 'expired').length;
+  const loaded = rows ?? [];
+  const visible = warrantyFilter ? loaded.filter((r) => matches(r, warrantyFilter)) : loaded;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  const columns = useMemo<ColumnDef<Row, unknown>[]>(() => [
-    {
-      accessorKey: 'productName',
-      header: '제품명',
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div>
-          <Link href={`/products/${row.original.productId}`} className="font-medium text-gray-900 hover:underline" onClick={(e) => e.stopPropagation()}>
-            {row.original.productName}
-          </Link>
-          <div className="text-xs text-gray-400 font-mono">{row.original.productBarcode}</div>
-        </div>
-      ),
-    },
-    {
-      accessorKey: 'serialLabel',
-      header: '시리얼',
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div>
-          <span className="font-mono text-sm text-gray-700">{row.original.serialLabel}</span>
-          {row.original.manufacturerSerial && (
-            <div className="text-xs text-gray-400">{row.original.manufacturerSerial}</div>
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: 'companyName',
-      header: '납품 업체',
-      enableSorting: false,
-      cell: ({ row }) => <span className="text-sm text-gray-700">{row.original.companyName}</span>,
-    },
-    {
-      accessorKey: 'orderNumber',
-      header: '수주번호',
-      enableSorting: false,
-      cell: ({ row }) => <span className="font-mono text-xs text-gray-500">{row.original.orderNumber}</span>,
-    },
-    {
-      accessorKey: 'shippedAt',
-      header: '출고일',
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span className="text-sm text-gray-500">
-          {row.original.shippedAt ? dayjs(row.original.shippedAt).format('YYYY-MM-DD') : '—'}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'warrantyExpiresAt',
-      header: '보증 만료일',
-      enableSorting: false,
-      cell: ({ row }) => <span className="text-sm text-gray-500">{row.original.warrantyExpiresAt ?? '—'}</span>,
-    },
-    {
-      id: 'warrantyStatus',
-      header: '보증 현황',
-      enableSorting: false,
-      cell: ({ row }) => <WarrantyBadge row={row.original} />,
-    },
-  ], []);
+  const hasFilter = !!(searchInput || companyId || productId || warrantyFilter);
+  const countOf = (filter: WarrantyFilter) => loaded.filter((r) => matches(r, filter)).length;
+  const nearCount = loaded.filter(isNearExpiry).length;
+  // 제품을 물고 들어왔는데 목록이 아직 안 왔을 때 빈 칸으로 보이지 않게 한다
+  const productOptions = productId && !options.products.some((p) => p.id === productId)
+    ? [{ id: productId, name: searchParams.get('productName') || '고른 제품', barcode: '' }, ...options.products]
+    : options.products;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">출고현황</h1>
-        {hasActiveFilter && (
-          <Button variant="ghost" size="sm" className="text-gray-500 gap-1" onClick={clearFilters}>
-            <X size={14} /> 필터 초기화
-          </Button>
-        )}
-      </div>
+    <div className="space-y-5">
+      <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">출고현황</h1>
 
-      {/* 필터 영역 */}
-      <div className="flex flex-wrap gap-2">
-        {/* 납품업체 */}
-        <Select value={companyId || '_all'} onValueChange={handleCompanyChange}>
-          <SelectTrigger className="w-44 h-9">
-            <SelectValue placeholder="납품업체 전체" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_all">납품업체 전체</SelectItem>
-            {filterOptions.companies.map((c) => (
-              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {/* 제품 */}
-        <Select value={productId || '_all'} onValueChange={handleProductChange}>
-          <SelectTrigger className="w-52 h-9">
-            <SelectValue placeholder="제품 전체" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_all">제품 전체</SelectItem>
-            {filterOptions.products.map((p) => (
-              <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {/* 보증상태 */}
-        <Segmented
+      <HeroPanel
+        label={searchInput || companyId || productId ? '조건에 맞는 출고' : '지금까지 출고'}
+        headline={rows === null ? '-' : `${total.toLocaleString()}건`}
+        note={totalPages > 1 ? '보증 건수는 지금 보는 쪽에서 센 것입니다' : nearCount > 0 ? `${nearCount}건은 ${WARRANTY_NEAR_DAYS}일 안에 보증이 끝납니다` : '출고일부터 12개월 동안 무상 보증입니다'}
+      >
+        <HeroCounts
           label="보증 상태"
           value={warrantyFilter}
-          onChange={setWarrantyFilter}
-          options={[['all', '전체'], ['valid', '보증중'], ['expired', '만료']]}
+          onSelect={(next) => setWarrantyFilter(next === warrantyFilter ? null : next)}
+          items={[
+            { key: 'valid', label: '보증 중', count: countOf('valid') },
+            { key: 'expired', label: '보증 만료', count: countOf('expired') },
+          ]}
         />
+      </HeroPanel>
 
-        {/* 검색 */}
-        <form onSubmit={handleSearch} className="relative flex-1 min-w-[200px]">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <Input
-            placeholder="제품명·시리얼 검색"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-9"
-          />
-        </form>
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput value={searchInput} onChange={setSearchInput} placeholder="제품명, 시리얼 검색" className="w-full lg:w-auto lg:flex-1" />
+        <Select value={companyId || ALL} onValueChange={handleCompanyChange}>
+          <SelectTrigger aria-label="납품 업체로 거르기" className="!h-11 min-w-0 flex-1 bg-white sm:!h-9 sm:w-44 sm:flex-none"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>전체 납품 업체</SelectItem>
+            {options.companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={productId || ALL} onValueChange={handleProductChange}>
+          <SelectTrigger aria-label="제품으로 거르기" className="!h-11 min-w-0 flex-1 bg-white sm:!h-9 sm:w-52 sm:flex-none"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>전체 제품</SelectItem>
+            {productOptions.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {hasFilter && <Button variant="ghost" className="h-11 text-blue-700 sm:h-9" onClick={clearFilters}>전체 보기</Button>}
       </div>
 
-      {/* 요약 뱃지 */}
-      {rows.length > 0 && (
-        <div className="flex gap-2 text-xs">
-          <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600">총 {total}건</span>
-          <span className="px-2.5 py-1 rounded-full bg-green-50 text-green-700 font-medium">무상보증 {validCount}건</span>
-          <span className="px-2.5 py-1 rounded-full bg-red-50 text-red-600 font-medium">만료 {expiredCount}건</span>
-        </div>
-      )}
-
-      <div className="rounded-lg border bg-white overflow-hidden">
-        {loading ? (
-          <div className="py-10 text-center text-sm text-gray-400">불러오는 중…</div>
-        ) : (
-          <DataTable
-            columns={columns}
-            data={displayRows}
-            onRowClick={(row) => setSelectedId(row.id)}
-            emptyMessage={hasActiveFilter ? '조건에 맞는 출고 내역이 없습니다' : '출고된 아이템이 없습니다'}
-          />
-        )}
-        {totalPages > 1 && warrantyFilter === 'all' && (
-          <div className="px-4 py-3 border-t flex items-center justify-between text-sm text-gray-500">
-            <span>총 {total}건 · {page} / {totalPages} 페이지</span>
-            <div className="flex gap-1">
-              <Button variant="outline" size="sm" className="h-7" disabled={page <= 1} onClick={() => handlePage(page - 1)}>
-                <ChevronLeft size={14} />
-              </Button>
-              <Button variant="outline" size="sm" className="h-7" disabled={page >= totalPages} onClick={() => handlePage(page + 1)}>
-                <ChevronRight size={14} />
-              </Button>
+      <div className="overflow-hidden rounded-2xl bg-white shadow-sm" aria-busy={isPending}>
+        <DataTable
+          columns={columns}
+          data={visible}
+          onRowClick={(row) => setSelectedId(row.id)}
+          emptyMessage={rows === null ? '불러오는 중...' : hasFilter ? '조건에 맞는 출고 내역이 없습니다' : '출고된 제품이 없습니다'}
+          renderCard={(r) => (
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium text-gray-900">{r.productName}</span>
+                <WarrantyBadge shippedAt={r.shippedAt} />
+              </div>
+              <p className="mt-1 text-[13px] text-gray-600 tabular-nums">{[r.serialLabel, r.manufacturerSerial].filter(Boolean).join(', ')}</p>
+              <p className="mt-0.5 text-[13px] text-gray-500 tabular-nums">{r.companyName}, {formatDate(r.shippedAt)} 출고</p>
             </div>
-          </div>
-        )}
+          )}
+        />
+        <Pager page={page} totalPages={totalPages} onChange={setPage} disabled={isPending} />
       </div>
 
-      {selectedId && (
-        <ShippedItemDetailModal id={selectedId} onClose={() => setSelectedId(null)} />
-      )}
+      {selectedId && <ShippedItemDetailModal id={selectedId} onClose={() => setSelectedId(null)} />}
     </div>
   );
 }

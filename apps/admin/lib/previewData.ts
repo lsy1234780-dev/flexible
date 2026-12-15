@@ -193,18 +193,58 @@ export const PREVIEW_DEALS = [
     companies: { id: 'prev-comp-0000-0000-000000000004', name: 'DD테크' },
     deal_stages: { id: 'prev-stage-0000-0000-000000000002', name: '제안', kind: 'open', color: '#3b82f6' },
   },
+  {
+    id: 'prev-deal-0000-0000-000000000003', workspace_id: 'a0000000-0000-4000-8000-000000000001', title: '스캐너 추가 도입',
+    company_id: 'prev-comp-0000-0000-000000000001', stage_id: 'prev-stage-0000-0000-000000000001', owner_id: null,
+    value: 18000000, currency: 'KRW', status: 'open', expected_close_date: '2026-10-12', source: null,
+    quotation_id: null, order_id: null, notes: null, created_at: '2026-06-15T00:00:00Z', updated_at: '2026-07-01T00:00:00Z',
+    companies: { id: 'prev-comp-0000-0000-000000000001', name: 'AA유통' },
+    deal_stages: { id: 'prev-stage-0000-0000-000000000001', name: '리드', kind: 'open', color: '#94a3b8' },
+  },
+  {
+    id: 'prev-deal-0000-0000-000000000004', workspace_id: 'a0000000-0000-4000-8000-000000000001', title: '라벨 프린터 교체',
+    company_id: 'prev-comp-0000-0000-000000000002', stage_id: 'prev-stage-0000-0000-000000000001', owner_id: null,
+    value: 6400000, currency: 'KRW', status: 'open', expected_close_date: '2026-10-30', source: null,
+    quotation_id: null, order_id: null, notes: null, created_at: '2026-06-15T00:00:00Z', updated_at: '2026-07-01T00:00:00Z',
+    companies: { id: 'prev-comp-0000-0000-000000000002', name: 'BB전자' },
+    deal_stages: { id: 'prev-stage-0000-0000-000000000001', name: '리드', kind: 'open', color: '#94a3b8' },
+  },
+  {
+    id: 'prev-deal-0000-0000-000000000005', workspace_id: 'a0000000-0000-4000-8000-000000000001', title: '창고 자동화 상담',
+    company_id: 'prev-comp-0000-0000-000000000003', stage_id: 'prev-stage-0000-0000-000000000002', owner_id: null,
+    value: 27000000, currency: 'KRW', status: 'open', expected_close_date: '2026-11-20', source: null,
+    quotation_id: null, order_id: null, notes: null, created_at: '2026-06-15T00:00:00Z', updated_at: '2026-07-01T00:00:00Z',
+    companies: { id: 'prev-comp-0000-0000-000000000003', name: 'CC물류' },
+    deal_stages: { id: 'prev-stage-0000-0000-000000000002', name: '제안', kind: 'open', color: '#3b82f6' },
+  },
+  {
+    id: 'prev-deal-0000-0000-000000000006', workspace_id: 'a0000000-0000-4000-8000-000000000001', title: '통합 유지보수 계약',
+    company_id: 'prev-comp-0000-0000-000000000002', stage_id: 'prev-stage-0000-0000-000000000003', owner_id: null,
+    value: 21000000, currency: 'KRW', status: 'open', expected_close_date: '2026-09-18', source: null,
+    quotation_id: null, order_id: null, notes: null, created_at: '2026-06-15T00:00:00Z', updated_at: '2026-07-01T00:00:00Z',
+    companies: { id: 'prev-comp-0000-0000-000000000002', name: 'BB전자' },
+    deal_stages: { id: 'prev-stage-0000-0000-000000000003', name: '협상', kind: 'open', color: '#f59e0b' },
+  },
+  {
+    id: 'prev-deal-0000-0000-000000000007', workspace_id: 'a0000000-0000-4000-8000-000000000001', title: '재고 장비 세트',
+    company_id: 'prev-comp-0000-0000-000000000003', stage_id: 'prev-stage-0000-0000-000000000004', owner_id: null,
+    value: 19000000, currency: 'KRW', status: 'won', expected_close_date: '2026-07-10', source: null,
+    quotation_id: null, order_id: null, notes: null, created_at: '2026-06-15T00:00:00Z', updated_at: '2026-07-01T00:00:00Z',
+    companies: { id: 'prev-comp-0000-0000-000000000003', name: 'CC물류' },
+    deal_stages: { id: 'prev-stage-0000-0000-000000000004', name: '계약 완료', kind: 'won', color: '#22c55e' },
+  },
 ];
 
 export const PREVIEW_DEAL_FORECAST = {
   byStage: [
-    { stageId: 'prev-stage-0000-0000-000000000001', name: '리드', kind: 'open', total: 0, count: 0 },
-    { stageId: 'prev-stage-0000-0000-000000000002', name: '제안', kind: 'open', total: 58000000, count: 1 },
-    { stageId: 'prev-stage-0000-0000-000000000003', name: '협상', kind: 'open', total: 22000000, count: 1 },
-    { stageId: 'prev-stage-0000-0000-000000000004', name: '계약 완료', kind: 'won', total: 0, count: 0 },
+    { stageId: 'prev-stage-0000-0000-000000000001', name: '리드', kind: 'open', total: 24400000, count: 2 },
+    { stageId: 'prev-stage-0000-0000-000000000002', name: '제안', kind: 'open', total: 85000000, count: 2 },
+    { stageId: 'prev-stage-0000-0000-000000000003', name: '협상', kind: 'open', total: 43000000, count: 2 },
+    { stageId: 'prev-stage-0000-0000-000000000004', name: '계약 완료', kind: 'won', total: 19000000, count: 1 },
   ],
-  openTotal: 80000000,
-  wonTotal: 0,
-  weightedForecast: 27200000,
+  openTotal: 152400000,
+  wonTotal: 19000000,
+  weightedForecast: 81780000,
 };
 
 export const PREVIEW_PURCHASE_ORDERS = [

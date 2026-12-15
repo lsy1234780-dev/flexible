@@ -57,32 +57,6 @@ erp-workspace/
 
 ---
 
-## 기술 스택
-
-### 공통
-- **언어:** TypeScript 5 (strict mode)
-- **패키지 매니저:** pnpm workspaces
-- **빌드:** Turborepo
-- **린트:** ESLint + Prettier
-
-### 앱 (apps/*)
-- **프레임워크:** Next.js 16 App Router
-- **스타일:** Tailwind CSS + shadcn/ui (앱별 직접 설치)
-- **폼:** react-hook-form + zod
-- **서버 상태:** @tanstack/react-query
-- **클라이언트 상태:** zustand (최소한으로)
-- **유틸:** dayjs (날짜), numeral (금액 포맷), lucide-react (아이콘)
-
-### 인프라
-- **DB:** Supabase (PostgreSQL)
-- **인증:** `auth-lib` (Supabase Auth + RLS)
-- **스토리지:** Supabase Storage (PDF, 이미지)
-- **배포:** Vercel
-- **Edge Functions:** Supabase (복합 트랜잭션, 4차~)
-- **실시간:** Supabase Realtime (대시보드, 4차~)
-
----
-
 ## 코딩 컨벤션
 
 ### 기본 규칙

@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { createDeal, moveDealStage } from '@/actions/deals';
 import CountUp from '@/components/CountUp';
 import DealSheet from './DealSheet';
-import PipelineFlow from './PipelineFlow';
+import StageShareBar from './StageShareBar';
 import type { DealCard } from './page';
 
 interface Stage {
@@ -88,7 +88,7 @@ export default function DealsBoard({ stages, deals, forecast, companies }: Props
 
   const dealsByStage = (stageId: string) => deals.filter((d) => d.stage_id === stageId);
 
-  // 실패 단계는 흐름에서 제외 — 리드부터 계약까지 이어지는 금액만 보여준다
+  // '다음 단계로 옮기기'의 순서 — 실패 단계는 건너뛴다
   const flowStages = stages.filter((s) => s.kind !== 'lost');
   const stageTotal = (stageId: string) =>
     dealsByStage(stageId).reduce((sum, d) => sum + Number(d.value ?? 0), 0);
@@ -102,7 +102,7 @@ export default function DealsBoard({ stages, deals, forecast, companies }: Props
         </Button>
       </div>
 
-      {/* 매출 예측 + 단계별 흐름 */}
+      {/* 매출 예측 + 단계별 비중 */}
       <div className="grid grid-cols-2 items-center gap-x-6 gap-y-3 rounded-3xl bg-gradient-to-r from-sidebar to-[#1c3a7a] px-5 py-4 text-white sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
         <div>
           <p className="text-[13px] text-blue-200">진행 중 금액</p>
@@ -114,7 +114,12 @@ export default function DealsBoard({ stages, deals, forecast, companies }: Props
           )}
         </div>
         <div className="order-last col-span-2 lg:order-none lg:col-span-1">
-          <PipelineFlow totals={flowStages.map((s) => stageTotal(s.id))} />
+          <StageShareBar
+            stages={stages
+              .filter((s) => s.kind === 'open')
+              .map((s) => ({ id: s.id, name: s.name, color: s.color ?? '#94a3b8', total: stageTotal(s.id) }))}
+            formatAmount={won}
+          />
         </div>
         <div className="self-start text-right lg:self-center lg:text-left">
           <p className="text-[13px] text-blue-200">계약 금액</p>
